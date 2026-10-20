@@ -40,6 +40,8 @@ It is intended as a transparent baseline that can be extended with richer foreca
 - Executive infrastructure summary distinguishes the Year 1 installed grid
   requirement from the Year 10 base-case grid capacity and additional power
   capacity likely to be needed
+- Editable 10-year scenario assumptions for downside, base-case, and upside
+  growth, dwell time, and peak-arrival clustering
 
 ## Repository Structure
 

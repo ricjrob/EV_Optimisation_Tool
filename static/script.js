@@ -9,7 +9,9 @@ const errorMessage = document.getElementById('error-message');
 const configurationTabs = Array.from(document.querySelectorAll('.configuration-tab'));
 const configTabDemand = document.getElementById('config-tab-demand');
 const configTabCurve = document.getElementById('config-tab-curve');
+const configTabScenarios = document.getElementById('config-tab-scenarios');
 const curveParameterGrid = document.getElementById('curve-parameter-grid');
+const scenarioParameterBlocks = document.getElementById('scenario-parameter-blocks');
 const resetCurvePresetBtn = document.getElementById('reset-curve-preset');
 
 const modeSessionsBtn = document.getElementById('mode-sessions');
@@ -156,6 +158,42 @@ const CURVE_PARAMETERS = [
     { key: 'duration_jitter', label: 'Duration variation', value: 0.12, min: 0, step: 0.01, help: 'Random session-duration variation for driver and real-world effects.' }
 ];
 
+const FORECAST_SCENARIOS = [
+    {
+        id: 'government_policy_drift',
+        name: 'Government Policy Drift (downside)',
+        description: 'Lower growth with more variable charging durations.',
+        growthPhaseOneYears: 10,
+        growthPhaseOneRatePct: 5,
+        growthPhaseTwoRatePct: 5,
+        chargingSpeedUpliftPct: 1.52,
+        dwellTimeVariance: 'high',
+        clusteringFactor: 1
+    },
+    {
+        id: 'steady_mandate',
+        name: 'Steady Mandate (base case)',
+        description: 'The central forecast used for the recommended Year 10 position.',
+        growthPhaseOneYears: 7,
+        growthPhaseOneRatePct: 13.5,
+        growthPhaseTwoRatePct: 5,
+        chargingSpeedUpliftPct: 5.26,
+        dwellTimeVariance: 'moderate',
+        clusteringFactor: 1.15
+    },
+    {
+        id: 'accelerated_adoption',
+        name: 'Accelerated Adoption (upside)',
+        description: 'Higher adoption and more concentrated peak-hour arrivals.',
+        growthPhaseOneYears: 5,
+        growthPhaseOneRatePct: 19,
+        growthPhaseTwoRatePct: 11,
+        chargingSpeedUpliftPct: 8.70,
+        dwellTimeVariance: 'low',
+        clusteringFactor: 1.35
+    }
+];
+
 const state = {
     mode: 'sessions',
     linked: true,
@@ -175,11 +213,23 @@ const state = {
     peakPowerNeeds: null,
     powerSimulationResult: null,
     activeConfigTab: 'demand',
-    curvePreset: Object.fromEntries(CURVE_PARAMETERS.map(parameter => [parameter.key, parameter.value]))
+    curvePreset: Object.fromEntries(CURVE_PARAMETERS.map(parameter => [parameter.key, parameter.value])),
+    forecastScenarioConfigs: Object.fromEntries(FORECAST_SCENARIOS.map(scenario => [
+        scenario.id,
+        {
+            growth_phase_one_years: scenario.growthPhaseOneYears,
+            growth_phase_one_rate_pct: scenario.growthPhaseOneRatePct,
+            growth_phase_two_rate_pct: scenario.growthPhaseTwoRatePct,
+            charging_speed_uplift_pct: scenario.chargingSpeedUpliftPct,
+            dwell_time_variance: scenario.dwellTimeVariance,
+            clustering_factor: scenario.clusteringFactor
+        }
+    ]))
 };
 
 let powerRecalculationTimer = null;
 let financialRecalculationTimer = null;
+let forecastRecalculationTimer = null;
 
 function renderSiteConfiguration(config) {
     siteSummaryBays.textContent = config.installedBays ?? '-';
@@ -277,6 +327,10 @@ function handleHardwareDesignChange(event) {
     powerRecalculationTimer = setTimeout(handlePowerSimulation, 250);
     clearTimeout(financialRecalculationTimer);
     financialRecalculationTimer = setTimeout(handleInvestmentAnalysis, 250);
+    if (state.forecastResult) {
+        clearTimeout(forecastRecalculationTimer);
+        forecastRecalculationTimer = setTimeout(runForecastScenarios, 250);
+    }
 }
 
 function handleFinancialAssumptionChange() {
@@ -310,7 +364,7 @@ function renderExecutiveSummary() {
     const config = siteConfiguration.value;
     const financial = config.financialScenario;
     const riskRows = config.forecastRisk || [];
-    const year10Power = ForecastInfrastructureService.getYearTenPowerPosition(
+    const year10Infrastructure = ForecastInfrastructureService.getYearTenInfrastructurePosition(
         state.forecastResult,
         config
     );
@@ -341,12 +395,11 @@ function renderExecutiveSummary() {
             <section class="executive-card">
                 <h4>Infrastructure</h4>
                 <div class="executive-metric"><span>Chargers required (Year 1)</span><strong>${config.chargerCount ?? 'n/a'}</strong></div>
-                <div class="executive-metric"><span>Chargers required (Year 10 base case)</span><strong>${year10Power ? year10Power.requiredChargers : 'Pending forecast'}</strong></div>
+                <div class="executive-metric"><span>Chargers required (Year 10 base case)</span><strong>${year10Infrastructure ? year10Infrastructure.requiredChargers : 'Pending forecast'}</strong></div>
                 <div class="executive-metric"><span>Charger rating</span><strong>${config.chargerPowerKw} kW</strong></div>
-                <div class="executive-metric"><span>Peak site load (Year 1)</span><strong>${config.peakPowerKw === null ? 'Pending' : `${config.peakPowerKw.toFixed(1)} kW`}</strong></div>
-                <div class="executive-metric"><span>Grid requirement (Year 1)</span><strong>${config.gridRequirementKw === null ? 'Pending' : `${config.gridRequirementKw.toFixed(0)} kW`}</strong></div>
-                <div class="executive-metric"><span>Year 10 grid capacity (base case)</span><strong>${year10Power ? `${year10Power.gridCapacityKw.toFixed(0)} kW` : 'Pending forecast'}</strong></div>
-                <div class="executive-metric"><span>Year 10 additional power</span><strong>${year10Power ? (year10Power.additionalGridCapacityKw > 0 ? `+${year10Power.additionalGridCapacityKw.toFixed(0)} kW` : 'None expected') : 'Pending forecast'}</strong></div>
+                <div class="executive-metric"><span>Peak site load (Year 1)</span><strong>${year10Infrastructure?.year1PeakSiteLoadKw == null ? 'Pending forecast' : `${year10Infrastructure.year1PeakSiteLoadKw.toFixed(1)} kW`}</strong></div>
+                <div class="executive-metric"><span>Peak site load (Year 10 base case)</span><strong>${year10Infrastructure?.year10PeakSiteLoadKw == null ? 'Pending forecast' : `${year10Infrastructure.year10PeakSiteLoadKw.toFixed(1)} kW`}</strong></div>
+                <div class="executive-metric"><span>Additional peak site load by Year 10</span><strong>${year10Infrastructure?.additionalPeakSiteLoadKw == null ? 'Pending forecast' : `${year10Infrastructure.additionalPeakSiteLoadKw > 0 ? '+' : ''}${year10Infrastructure.additionalPeakSiteLoadKw.toFixed(1)} kW`}</strong></div>
                 <div class="executive-metric"><span>Daily energy</span><strong>${config.dailyEnergyKwh === null ? 'Pending' : `${config.dailyEnergyKwh.toFixed(0)} kWh`}</strong></div>
             </section>
             <section class="executive-card">
@@ -400,11 +453,80 @@ function renderCurvePresetEditor() {
     });
 }
 
+function renderForecastScenarioEditor() {
+    scenarioParameterBlocks.innerHTML = '';
+    FORECAST_SCENARIOS.forEach(scenario => {
+        const config = state.forecastScenarioConfigs[scenario.id];
+        const block = document.createElement('section');
+        block.className = 'scenario-parameter-block';
+        block.innerHTML = `
+            <h4>${scenario.name}</h4>
+            <p>${scenario.description}</p>
+            <div class="scenario-parameter-grid">
+                <div class="form-group">
+                    <label for="${scenario.id}-phase-one-years">Initial growth period (years)</label>
+                    <input id="${scenario.id}-phase-one-years" type="number" min="1" max="10" step="1" value="${config.growth_phase_one_years}">
+                    <small>The remaining years use the later growth rate.</small>
+                </div>
+                <div class="form-group">
+                    <label for="${scenario.id}-phase-one-rate">Initial annual growth (%)</label>
+                    <input id="${scenario.id}-phase-one-rate" type="number" min="-99" max="100" step="0.1" value="${config.growth_phase_one_rate_pct}">
+                    <small>Compounded annual session growth in the initial period.</small>
+                </div>
+                <div class="form-group">
+                    <label for="${scenario.id}-phase-two-rate">Later annual growth (%)</label>
+                    <input id="${scenario.id}-phase-two-rate" type="number" min="-99" max="100" step="0.1" value="${config.growth_phase_two_rate_pct}">
+                    <small>Compounded annual growth for the remaining years.</small>
+                </div>
+                <div class="form-group">
+                    <label for="${scenario.id}-speed-uplift">Annual charging-speed uplift (%)</label>
+                    <input id="${scenario.id}-speed-uplift" type="number" min="0" max="1000" step="0.01" value="${config.charging_speed_uplift_pct}">
+                    <small>Raises the vehicle charging-power curve; lower dwell time follows from faster charging.</small>
+                </div>
+                <div class="form-group">
+                    <label for="${scenario.id}-dwell-variance">Dwell-time variability</label>
+                    <select id="${scenario.id}-dwell-variance">
+                        <option value="low">Low</option>
+                        <option value="moderate">Moderate</option>
+                        <option value="high">High</option>
+                    </select>
+                    <small>Higher variability increases uncertainty in bay demand.</small>
+                </div>
+                <div class="form-group">
+                    <label for="${scenario.id}-clustering">Arrival clustering factor</label>
+                    <input id="${scenario.id}-clustering" type="number" min="0.1" max="5" step="0.01" value="${config.clustering_factor}">
+                    <small>1.00 retains today's profile; higher values concentrate the peak.</small>
+                </div>
+            </div>
+        `;
+        block.querySelector(`#${scenario.id}-dwell-variance`).value = config.dwell_time_variance;
+        const bindings = [
+            ['phase-one-years', 'growth_phase_one_years'],
+            ['phase-one-rate', 'growth_phase_one_rate_pct'],
+            ['phase-two-rate', 'growth_phase_two_rate_pct'],
+            ['speed-uplift', 'charging_speed_uplift_pct'],
+            ['dwell-variance', 'dwell_time_variance'],
+            ['clustering', 'clustering_factor']
+        ];
+        bindings.forEach(([inputSuffix, key]) => {
+            const input = block.querySelector(`#${scenario.id}-${inputSuffix}`);
+            input.addEventListener('change', () => {
+                const value = input.type === 'select-one' ? input.value : Number(input.value);
+                if (typeof value === 'string' || Number.isFinite(value)) {
+                    state.forecastScenarioConfigs[scenario.id][key] = value;
+                }
+            });
+        });
+        scenarioParameterBlocks.appendChild(block);
+    });
+}
+
 function setConfigurationTab(tab) {
     state.activeConfigTab = tab;
     configurationTabs.forEach(button => button.classList.toggle('active', button.dataset.configTab === tab));
     configTabDemand.classList.toggle('hidden', tab !== 'demand');
     configTabCurve.classList.toggle('hidden', tab !== 'curve');
+    configTabScenarios.classList.toggle('hidden', tab !== 'scenarios');
 }
 
 function getCurvePresetForApi() {
@@ -415,6 +537,22 @@ function getCurvePresetForApi() {
         preset[parameter.key] = value;
     }
     return preset;
+}
+
+function getForecastScenarioConfigsForApi() {
+    const configs = {};
+    for (const scenario of FORECAST_SCENARIOS) {
+        const config = state.forecastScenarioConfigs[scenario.id];
+        if (!Number.isInteger(config.growth_phase_one_years) ||
+            !Number.isFinite(config.growth_phase_one_rate_pct) ||
+            !Number.isFinite(config.growth_phase_two_rate_pct) ||
+            !Number.isFinite(config.charging_speed_uplift_pct) ||
+            !Number.isFinite(config.clustering_factor)) {
+            return null;
+        }
+        configs[scenario.id] = { ...config };
+    }
+    return configs;
 }
 
 function initDayValues() {
@@ -867,6 +1005,7 @@ function initDistributionEditor() {
         renderCurvePresetEditor();
     });
     renderCurvePresetEditor();
+    renderForecastScenarioEditor();
     setConfigurationTab(state.activeConfigTab);
 
     totalSessionsInput.addEventListener('change', () => {
@@ -1495,6 +1634,11 @@ async function handleInvestmentAnalysis() {
         showInvestmentError('Opex per bay must be zero or positive');
         return;
     }
+    const scenarioConfigs = getForecastScenarioConfigsForApi();
+    if (!scenarioConfigs) {
+        showInvestmentError('Enter valid values for every 10-year scenario assumption.');
+        return;
+    }
 
     const recommendedBays = siteConfiguration.value.recommendedBays;
     const installedBays = siteConfiguration.value.installedBays;
@@ -1537,7 +1681,8 @@ async function handleInvestmentAnalysis() {
             bay_min: bayMin,
             bay_max: bayMax,
             bay_step: baysPerCharger
-        }
+        },
+        scenario_configs: scenarioConfigs
     };
 
     try {
@@ -2063,8 +2208,18 @@ async function runForecastScenarios() {
     const requestData = {
         profile,
         bay_count: Math.round(bayCount),
-        simulation_runs: 10
+        simulation_runs: 10,
+        charger_config: {
+            num_chargers: Number(powerNumChargersInput.value),
+            max_kw_per_charger: Number(powerMaxKwInput.value),
+            bays_per_charger: Number(powerBaysPerChargerInput.value)
+        },
+        scenario_configs: getForecastScenarioConfigsForApi()
     };
+    if (!requestData.scenario_configs) {
+        showForecastError('Enter valid values for every 10-year scenario assumption.');
+        return;
+    }
 
     try {
         runForecastBtn.disabled = true;
@@ -2089,6 +2244,11 @@ async function runForecastScenarios() {
             state.forecastResult, BASE_FORECAST_SCENARIO
         );
         applyRecommendedBaysDefaults();
+        const currentHardware = siteConfiguration.value;
+        const hardwareChangedByRecommendation =
+            currentHardware.chargerCount !== requestData.charger_config.num_chargers ||
+            currentHardware.chargerPowerKw !== requestData.charger_config.max_kw_per_charger ||
+            currentHardware.baysPerCharger !== requestData.charger_config.bays_per_charger;
         if (baseMetrics) {
             siteConfiguration.update({
                 serviceLevel: baseMetrics.service_level,
@@ -2096,6 +2256,10 @@ async function runForecastScenarios() {
                 lostSessions: baseMetrics.queue_length,
                 forecastRisk: DemandPlanningService.getYearTenRisk(state.forecastResult)
             });
+        }
+        if (hardwareChangedByRecommendation) {
+            clearTimeout(forecastRecalculationTimer);
+            forecastRecalculationTimer = setTimeout(runForecastScenarios, 0);
         }
         renderForecastResult();
         if (state.lastProfileConfig) {

@@ -32,13 +32,13 @@ const DemandPlanningService = {
 };
 
 const ForecastInfrastructureService = {
-    getYearTenPowerPosition(forecastResult, config) {
+    getYearTenInfrastructurePosition(forecastResult, config) {
         const year10Bays = forecastResult?.weekly_recommendation?.year10_bays;
+        const peakSiteLoads = forecastResult?.peak_site_loads;
         const baysPerCharger = Number(config?.baysPerCharger);
-        const chargerPowerKw = Number(config?.chargerPowerKw);
         const chargerCount = Number(config?.chargerCount);
 
-        if (![year10Bays, baysPerCharger, chargerPowerKw, chargerCount]
+        if (![year10Bays, baysPerCharger, chargerCount]
             .every(value => Number.isFinite(value) && value > 0)) {
             return null;
         }
@@ -47,12 +47,10 @@ const ForecastInfrastructureService = {
         return {
             year10Bays,
             requiredChargers,
-            gridCapacityKw: requiredChargers * chargerPowerKw,
             additionalChargers: Math.max(0, requiredChargers - chargerCount),
-            additionalGridCapacityKw: Math.max(
-                0,
-                (requiredChargers - chargerCount) * chargerPowerKw
-            )
+            year1PeakSiteLoadKw: peakSiteLoads?.year1_peak_kw ?? null,
+            year10PeakSiteLoadKw: peakSiteLoads?.year10_peak_kw ?? null,
+            additionalPeakSiteLoadKw: peakSiteLoads?.additional_peak_kw ?? null
         };
     }
 };

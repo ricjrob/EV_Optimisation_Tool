@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EV Charging Bay Calculator</title>
-    <link rel="stylesheet" href="/static/style.css?v=9">
+    <link rel="stylesheet" href="/static/style.css?v=12">
 </head>
 
 <body>
@@ -26,19 +26,48 @@
         </aside>
 
         <main>
+            <section class="journey-guide" aria-label="Planning workflow">
+                <div class="journey-guide-heading">
+                    <span>YOUR WORKFLOW</span>
+                    <p>From demand profile to investment-ready recommendation</p>
+                </div>
+                <ol class="journey-steps">
+                    <li>
+                        <span class="journey-step-number">01</span>
+                        <div><strong>Build demand</strong><p>Shape your weekly arrival profile.</p></div>
+                    </li>
+                    <li>
+                        <span class="journey-step-number">02</span>
+                        <div><strong>Size capacity</strong><p>Calculate bays, hardware and power.</p></div>
+                    </li>
+                    <li>
+                        <span class="journey-step-number">03</span>
+                        <div><strong>Evaluate returns</strong><p>Compare the investment outlook.</p></div>
+                    </li>
+                    <li>
+                        <span class="journey-step-number">04</span>
+                        <div><strong>Share the plan</strong><p>Review your executive summary.</p></div>
+                    </li>
+                </ol>
+            </section>
+
             <div class="content-wrapper">
                 <!-- Input Panel -->
                 <section class="input-panel">
                     <h2>Configuration</h2>
+                    <p class="panel-intro">Start with your daily demand, then refine charging behaviour or forecast assumptions if needed.</p>
                     <div class="configuration-tabs" role="tablist" aria-label="Configuration sections">
                         <button type="button" class="configuration-tab active" data-config-tab="demand">Demand
                             Profile</button>
                         <button type="button" class="configuration-tab" data-config-tab="curve">Charging Curve</button>
+                        <button type="button" class="configuration-tab" data-config-tab="scenarios">10-Year
+                            Scenarios</button>
                     </div>
 
-                    <div id="config-tab-demand">
+                    <div id="config-tab-demand" class="demand-configuration">
                         <div class="form-section">
                             <h3>Charging Profile</h3>
+                            <p class="section-hint">Set simulation detail and choose how to describe your arrivals.</p>
 
                             <div id="total-sessions-group" class="form-group hidden">
                                 <label for="total-sessions">Total Daily Sessions:</label>
@@ -47,11 +76,10 @@
                             </div>
 
                             <div id="simulation-runs-group" class="form-group">
-                                <label for="simulation-runs">Monte Carlo Simulation Runs:</label>
+                                <label for="simulation-runs">Simulation runs:</label>
                                 <input type="number" id="simulation-runs" min="1" max="1000" step="1" value="1"
                                     placeholder="e.g., 100">
-                                <small>Number of simulated days to run (whole number, max 1000). Results show the median
-                                    with a 95% confidence interval around the mean.</small>
+                                <small>Simulated days (up to 1,000). More runs provide a steadier estimate.</small>
                             </div>
                         </div>
 
@@ -60,7 +88,7 @@
                                 <div class="distribution-header-row">
                                     <div>
                                         <h3>Hourly distribution</h3>
-                                        <p class="distribution-subtitle">Drag bars or edit numbers for each hour</p>
+                                        <p class="distribution-subtitle">Choose a preset, then drag bars or edit values.</p>
                                     </div>
                                     <div class="mode-toggle" role="tablist" aria-label="Distribution mode">
                                         <button type="button" id="mode-sessions"
@@ -117,6 +145,14 @@
                         <div id="curve-parameter-grid" class="curve-parameter-grid"></div>
                         <button type="button" id="reset-curve-preset" class="btn btn-secondary curve-reset-btn">Reset
                             Curve Defaults</button>
+                    </div>
+
+                    <div id="config-tab-scenarios" class="hidden">
+                        <div class="curve-editor-header">
+                            <h3>10-Year Scenario Assumptions</h3>
+                            <p>Update the demand and charging-behaviour assumptions used by each forecast scenario.</p>
+                        </div>
+                        <div id="scenario-parameter-blocks" class="scenario-parameter-blocks"></div>
                     </div>
 
                     <div class="button-group">
@@ -356,7 +392,9 @@
                     </div>
 
                     <div id="no-results" class="no-results">
-                        <p>Click "Calculate" to see results</p>
+                        <span class="empty-state-step">NEXT STEP</span>
+                        <h3>Your site plan starts with demand</h3>
+                        <p>Set your hourly profile and select <strong>Calculate</strong>. You can then work through capacity, investment and the final recommendation.</p>
                     </div>
                 </section>
             </div>
@@ -367,8 +405,8 @@
         </footer>
     </div>
 
-    <script src="/static/planning-services.js?v=4"></script>
-    <script src="/static/script.js?v=21"></script>
+    <script src="/static/planning-services.js?v=5"></script>
+    <script src="/static/script.js?v=25"></script>
 </body>
 
 </html>

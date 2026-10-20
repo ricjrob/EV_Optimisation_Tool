@@ -62,13 +62,31 @@ The results panel has three tabs:
   (default 8%), and opex per bay inputs. Runs on demand via its own button and
   analyses the day selected in the results day picker.
 
-The Executive Summary reports the current (Year 1) installed charger and grid
-position separately from the Year 10 base-case grid capacity. The Year 10
-capacity uses the forecast's weekly Year 10 bay recommendation, the configured
-bays per charger, and the configured charger rating; it also shows the
-additional power capacity relative to the installed Year 1 design.
+The Executive Summary reports Year 1 and Year 10 base-case peak site load using
+the same charger power simulation. The Year 10 simulation uses the forecast's
+weekly Year 10 bay recommendation, configured bays per charger and charger
+rating, plus the Year 10 base-case demand profile. Additional peak site load is
+the difference between those simulated loads, not the difference in charger
+nameplate capacity.
+
+The **10-Year Scenarios** configuration tab contains separate downside,
+base-case, and upside assumption blocks. Each block controls its initial and
+later annual growth rates, the duration of the initial growth period, annual
+charging-speed uplift, dwell-time variability, and arrival clustering. Charging
+speed uplift proportionally increases the vehicle charging-power curve each
+year, so the model derives lower dwell time from the faster curve. The same
+settings are used by the forecast and investment analyses.
 
 ## API Overview
+
+### Forecast peak site loads
+
+`POST /api/forecast-scenarios` accepts an optional `charger_config` with
+`num_chargers`, `max_kw_per_charger`, and `bays_per_charger`. When supplied, the
+response includes `peak_site_loads` with simulated Year 1 and Year 10 base-case
+peak loads and their difference in kW. The Year 10 charger count is sized from
+the weekly Year 10 bay recommendation; both peak loads use the same selected-day
+power simulation.
 
 ### POST /api/calculate
 

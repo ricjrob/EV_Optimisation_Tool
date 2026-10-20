@@ -37,7 +37,7 @@ class Scenario:
     growth_schedule: tuple[
         tuple[int, float], ...
     ]  # (years_at_rate, annual peak-arrival growth rate)
-    dwell_time_decline: float  # annual fractional decline in dwell time
+    charging_speed_uplift: float  # annual fractional increase in vehicle charging speed
     dwell_time_variance: str  # "low" | "moderate" | "high"
     clustering_factor: float  # >1 concentrates arrivals more tightly on the peak hour
     soc_on_arrival_shift_pp: (
@@ -70,7 +70,7 @@ SCENARIOS: dict[str, Scenario] = {
     "government_policy_drift": Scenario(
         name="Government Policy Drift (downside)",
         growth_schedule=((10, 0.05),),
-        dwell_time_decline=0.015,
+        charging_speed_uplift=1.0 / (1.0 - 0.015) - 1.0,
         dwell_time_variance="high",
         clustering_factor=1.0,
         soc_on_arrival_shift_pp=4.0,
@@ -78,7 +78,7 @@ SCENARIOS: dict[str, Scenario] = {
     "steady_mandate": Scenario(
         name="Steady Mandate (base case)",
         growth_schedule=((7, 0.135), (3, 0.05)),
-        dwell_time_decline=0.05,
+        charging_speed_uplift=1.0 / (1.0 - 0.05) - 1.0,
         dwell_time_variance="moderate",
         clustering_factor=1.15,
         soc_on_arrival_shift_pp=-2.0,
@@ -86,12 +86,60 @@ SCENARIOS: dict[str, Scenario] = {
     "accelerated_adoption": Scenario(
         name="Accelerated Adoption (upside)",
         growth_schedule=((5, 0.19), (5, 0.11)),
-        dwell_time_decline=0.08,
+        charging_speed_uplift=1.0 / (1.0 - 0.08) - 1.0,
         dwell_time_variance="low",
         clustering_factor=1.35,
         soc_on_arrival_shift_pp=-6.0,
     ),
 }
+
+
+def build_scenarios(
+    scenario_configs: dict[str, dict[str, float | int | str]] | None = None,
+) -> dict[str, Scenario]:
+    """Apply validated UI overrides to the three default forecast scenarios."""
+    if scenario_configs is None:
+        return SCENARIOS
+
+    if set(scenario_configs) != set(SCENARIOS):
+        raise ValueError("Provide settings for all three forecast scenarios")
+
+    scenarios: dict[str, Scenario] = {}
+    for scenario_id, default in SCENARIOS.items():
+        config = scenario_configs[scenario_id]
+        first_phase_years = int(config["growth_phase_one_years"])
+        first_phase_rate = float(config["growth_phase_one_rate_pct"]) / 100.0
+        second_phase_rate = float(config["growth_phase_two_rate_pct"]) / 100.0
+        charging_speed_uplift = float(config["charging_speed_uplift_pct"]) / 100.0
+        dwell_variance = str(config["dwell_time_variance"]).lower()
+        clustering_factor = float(config["clustering_factor"])
+
+        if not 1 <= first_phase_years <= HORIZON_YEARS:
+            raise ValueError("Growth phase one must last between 1 and 10 years")
+        if first_phase_rate <= -1.0 or second_phase_rate <= -1.0:
+            raise ValueError("Annual growth rates must be greater than -100%")
+        if not 0.0 <= charging_speed_uplift <= 10.0:
+            raise ValueError("Annual charging-speed uplift must be between 0% and 1000%")
+        if dwell_variance not in _DWELL_VARIANCE_JITTER:
+            raise ValueError("Dwell-time variance must be low, moderate, or high")
+        if clustering_factor <= 0.0:
+            raise ValueError("Arrival clustering factor must be positive")
+
+        scenarios[scenario_id] = Scenario(
+            name=default.name,
+            growth_schedule=(
+                (first_phase_years, first_phase_rate),
+                (HORIZON_YEARS - first_phase_years, second_phase_rate),
+            ),
+            charging_speed_uplift=charging_speed_uplift,
+            dwell_time_variance=dwell_variance,
+            clustering_factor=clustering_factor,
+            soc_on_arrival_shift_pp=default.soc_on_arrival_shift_pp,
+            service_level_target=default.service_level_target,
+            charger_power_kw=default.charger_power_kw,
+            bay_count=default.bay_count,
+        )
+    return scenarios
 
 
 @dataclass
@@ -145,10 +193,18 @@ def _year_profile(
 def _year_curve_overrides(
     base_calculator: BayCalculator, scenario: Scenario, year: int
 ) -> dict[str, float]:
-    # Year 1 has zero elapsed decline years, so dwell time matches today's baseline.
-    dwell_multiplier = max(0.1, (1.0 - scenario.dwell_time_decline) ** (year - 1))
+    # Year 1 matches today's curve. Later years increase every absolute
+    # vehicle-power parameter so charging duration falls through the charging physics.
+    speed_multiplier = (1.0 + scenario.charging_speed_uplift) ** (year - 1)
     overrides = dict(base_calculator.curve_preset)
-    overrides["duration_scale"] = overrides["duration_scale"] * dwell_multiplier
+    for parameter in (
+        "peak_kw_intercept",
+        "peak_kw_slope",
+        "peak_kw_std",
+        "peak_kw_min",
+        "peak_kw_max",
+    ):
+        overrides[parameter] = overrides[parameter] * speed_multiplier
     overrides["duration_jitter"] = _DWELL_VARIANCE_JITTER[scenario.dwell_time_variance]
     return overrides
 
@@ -156,7 +212,7 @@ def _year_curve_overrides(
 def run_scenario(sim_model: SimModel, scenario_params: Scenario) -> list[dict]:
     """Runs the existing peak-hour queue/loss simulation for years 1-10 under a
     scenario. charger_power_kw and bay_count are held fixed for the horizon;
-    only arrival rate and dwell-time parameters evolve year over year.
+    arrival rate and vehicle charging speed evolve year over year.
     """
     results: list[dict] = []
 
@@ -218,11 +274,13 @@ def run_scenario(sim_model: SimModel, scenario_params: Scenario) -> list[dict]:
     return results
 
 
-def run_all_scenarios(sim_model: SimModel) -> pd.DataFrame:
+def run_all_scenarios(
+    sim_model: SimModel, scenarios: dict[str, Scenario] | None = None
+) -> pd.DataFrame:
     """Runs all three scenarios through the existing simulation and returns a
     combined per-year, per-scenario result table."""
     all_results: list[dict] = []
-    for scenario in SCENARIOS.values():
+    for scenario in (scenarios or SCENARIOS).values():
         all_results.extend(run_scenario(sim_model, scenario))
     return pd.DataFrame(all_results)
 
@@ -231,6 +289,7 @@ def run_investment_scenarios(
     sim_model: SimModel,
     investment_calculator: InvestmentCalculator,
     bay_counts: list[int],
+    scenarios: dict[str, Scenario] | None = None,
 ) -> list[dict]:
     """Evaluate each candidate bay count against every ten-year forecast.
 
@@ -238,7 +297,7 @@ def run_investment_scenarios(
     simulated operating results for each individual forecast year.
     """
     scenario_groups: list[dict] = []
-    for scenario in SCENARIOS.values():
+    for scenario in (scenarios or SCENARIOS).values():
         annual_operations = {bays: [] for bays in bay_counts}
 
         for year in range(1, HORIZON_YEARS + 1):
@@ -281,13 +340,15 @@ def run_investment_scenarios(
     return scenario_groups
 
 
-def recommended_bays(scenario_records: list[dict]) -> int:
+def recommended_bays(
+    scenario_records: list[dict], scenarios: dict[str, Scenario] | None = None
+) -> int:
     """The single "recommended bays" figure used consistently across the
     Bays Needed, Investment, and Power & Chargers modules: the Steady Mandate
     (base-case) scenario's Year 1 required bays, which now equals today's
     baseline bay-sizing recommendation since scenario effects ramp in from
     Year 1 rather than being applied immediately."""
-    steady_mandate_name = SCENARIOS["steady_mandate"].name
+    steady_mandate_name = (scenarios or SCENARIOS)["steady_mandate"].name
     year1 = next(
         record
         for record in scenario_records
@@ -302,19 +363,28 @@ def weekly_recommendation(
     bay_count: int,
     simulation_runs: int,
     precomputed: dict[str, list[dict]] | None = None,
+    scenarios: dict[str, Scenario] | None = None,
 ) -> dict:
     """Steady Mandate bays for the whole week: for each day, the rounded-up
     median required bays; the recommendation is the busiest day's value.
     Reports Year 1 (invest today) and Year 10 (steady-state growth) figures.
     `precomputed` maps day -> already-run Steady Mandate records to avoid reruns."""
-    scenario = SCENARIOS["steady_mandate"]
+    scenario = (scenarios or SCENARIOS)["steady_mandate"]
     per_day: dict[str, dict] = {}
+    records_by_profile: dict[tuple[int, tuple[float, ...]], list[dict]] = {}
     for day, profile in day_profiles.items():
+        profile_key = (
+            profile.get_total_sessions_per_day(),
+            tuple(profile.get_day_profile()),
+        )
         records = (precomputed or {}).get(day)
         if records is None:
-            records = run_scenario(
-                SimModel(profile, calculator, bay_count, simulation_runs), scenario
-            )
+            records = records_by_profile.get(profile_key)
+            if records is None:
+                records = run_scenario(
+                    SimModel(profile, calculator, bay_count, simulation_runs), scenario
+                )
+        records_by_profile[profile_key] = records
         per_day[day] = {
             "year1_bays": math.ceil(records[0]["required_bays"]),
             "year10_bays": math.ceil(records[-1]["required_bays"]),

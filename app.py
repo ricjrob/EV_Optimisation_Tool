@@ -12,6 +12,9 @@ from src.DayProfile import DayProfile
 from src.ForecastScenarios import (
     SCENARIOS,
     SimModel,
+    _year_curve_overrides,
+    _year_profile,
+    build_scenarios,
     run_all_scenarios,
     run_investment_scenarios,
     weekly_recommendation,
@@ -73,15 +76,27 @@ class InvestmentConfig(BaseModel):
     bay_step: int = 1
 
 
+class ForecastScenarioConfig(BaseModel):
+    growth_phase_one_years: int
+    growth_phase_one_rate_pct: float
+    growth_phase_two_rate_pct: float
+    charging_speed_uplift_pct: float
+    dwell_time_variance: str
+    clustering_factor: float
+
+
 class InvestmentRequest(BaseModel):
     profile: ProfileConfig
     investment: InvestmentConfig
+    scenario_configs: dict[str, ForecastScenarioConfig] | None = None
 
 
 class ForecastRequest(BaseModel):
     profile: ProfileConfig
     bay_count: int
     simulation_runs: int = 10
+    charger_config: ChargerConfigInput | None = None
+    scenario_configs: dict[str, ForecastScenarioConfig] | None = None
 
 
 class BayResultResponse(BaseModel):
@@ -271,6 +286,19 @@ def _resolve_simulation_runs(profile: ProfileConfig) -> int:
     return max(1, min(MAX_SIMULATION_RUNS, runs))
 
 
+def _resolve_forecast_scenarios(
+    scenario_configs: dict[str, ForecastScenarioConfig] | None,
+):
+    if scenario_configs is None:
+        return SCENARIOS
+    return build_scenarios(
+        {
+            scenario_id: config.model_dump()
+            for scenario_id, config in scenario_configs.items()
+        }
+    )
+
+
 def _mean_ci95(values: list[float]) -> tuple[float, float, float]:
     """Returns (mean, ci_low, ci_high) for a 95% confidence interval around the mean."""
     mean_val = statistics.mean(values)
@@ -334,11 +362,13 @@ def _aggregate_day_result(
     }
 
 
-# not used in app
 @app.get("/")
 async def serve_root():
     """Serve the main HTML page"""
-    return FileResponse("static/index.html")
+    return FileResponse(
+        "static/index.html",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
 
 
 # not used in app
@@ -477,6 +507,7 @@ async def investment_analysis(request: InvestmentRequest):
         total_sessions, hourly_dist = day_inputs[active_day]
 
         inv = request.investment
+        scenarios = _resolve_forecast_scenarios(request.scenario_configs)
         calculator = InvestmentCalculator(
             cost_per_bay=inv.cost_per_bay,
             gross_margin_per_kwh=inv.gross_margin_per_kwh,
@@ -522,6 +553,7 @@ async def investment_analysis(request: InvestmentRequest):
             ),
             calculator,
             list(range(bay_min, bay_max + 1, inv.bay_step)),
+            scenarios,
         )
 
         return {
@@ -563,6 +595,7 @@ async def forecast_scenarios(request: ForecastRequest):
             raise HTTPException(status_code=400, detail="bay_count must be positive")
 
         simulation_runs = max(3, min(30, int(round(request.simulation_runs))))
+        scenarios = _resolve_forecast_scenarios(request.scenario_configs)
 
         sim_model = SimModel(
             base_profile=DayProfile(hourly_dist, total_sessions),
@@ -570,9 +603,9 @@ async def forecast_scenarios(request: ForecastRequest):
             bay_count=request.bay_count,
             simulation_runs=simulation_runs,
         )
-        scenario_records = run_all_scenarios(sim_model).to_dict(orient="records")
+        scenario_records = run_all_scenarios(sim_model, scenarios).to_dict(orient="records")
 
-        steady_name = SCENARIOS["steady_mandate"].name
+        steady_name = scenarios["steady_mandate"].name
         weekly = weekly_recommendation(
             sim_model.calculator,
             {
@@ -586,7 +619,50 @@ async def forecast_scenarios(request: ForecastRequest):
                     r for r in scenario_records if r["scenario_name"] == steady_name
                 ]
             },
+            scenarios=scenarios,
         )
+
+        peak_site_loads = None
+        if request.charger_config is not None:
+            year1_charger_config = ChargerConfig(
+                num_chargers=request.charger_config.num_chargers,
+                max_kw_per_charger=request.charger_config.max_kw_per_charger,
+                bays_per_charger=request.charger_config.bays_per_charger,
+            )
+            year1_power = PowerCalculator.simulate_charger_config(
+                sim_model.base_profile,
+                year1_charger_config,
+                simulation_runs=simulation_runs,
+                calculator=sim_model.calculator,
+            )
+
+            base_scenario = scenarios["steady_mandate"]
+            year10_profile = _year_profile(
+                sim_model.base_profile, base_scenario, year=10
+            )
+            year10_curve = _year_curve_overrides(
+                sim_model.calculator, base_scenario, year=10
+            )
+            year10_charger_config = ChargerConfig(
+                num_chargers=math.ceil(
+                    weekly["year10_bays"] / request.charger_config.bays_per_charger
+                ),
+                max_kw_per_charger=request.charger_config.max_kw_per_charger,
+                bays_per_charger=request.charger_config.bays_per_charger,
+            )
+            year10_power = PowerCalculator.simulate_charger_config(
+                year10_profile,
+                year10_charger_config,
+                simulation_runs=simulation_runs,
+                calculator=BayCalculator(curve_preset=year10_curve),
+            )
+            peak_site_loads = {
+                "year1_peak_kw": year1_power.peak_power_kw,
+                "year10_peak_kw": year10_power.peak_power_kw,
+                "additional_peak_kw": round(
+                    year10_power.peak_power_kw - year1_power.peak_power_kw, 1
+                ),
+            }
 
         return {
             "weekly_recommendation": weekly,
@@ -596,6 +672,7 @@ async def forecast_scenarios(request: ForecastRequest):
             "simulation_runs": simulation_runs,
             "scenarios": scenario_records,
             "recommended_bays": weekly["year1_bays"],
+            "peak_site_loads": peak_site_loads,
         }
 
     except HTTPException:

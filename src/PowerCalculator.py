@@ -137,7 +137,7 @@ class PowerCalculator:
         charger_config: ChargerConfig,
         calc: BayCalculator,
     ) -> dict:
-        curve = calc.CURVE_PRESETS["dc_fast"]
+        curve = calc.curve_preset
         total_sessions = profile.get_total_sessions_per_day()
         dist = profile.get_day_profile()
 
