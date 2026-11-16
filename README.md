@@ -15,7 +15,7 @@ This MVP estimates how many charging bays are required from:
 - Hourly demand shape
 - Average service time
 - Per-session buffer sampled from a normal distribution with mean 4 minutes and standard deviation 1 minute
-- Optional charge-curve strategy (legacy, AC L2 taper, DC fast taper, or mixed AC/DC)
+- Optional charge-curve strategy 
 
 It is intended as a transparent baseline that can be extended with richer forecasting inputs later.
 
