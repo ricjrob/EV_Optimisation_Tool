@@ -1,4 +1,5 @@
-from dataclasses import dataclass  # noqa: N999
+from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class InvestmentScenario:
     yearly_breakdown: tuple[dict, ...] = ()
 
     def to_dict(self) -> dict:
-        data = {
+        data: dict[str, Any] = {
             "bays": self.bays,
             "capex": self.capex,
             "lost_sessions_per_day": self.lost_sessions_per_day,

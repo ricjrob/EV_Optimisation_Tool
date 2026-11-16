@@ -1,0 +1,92 @@
+// DOM element references (module scripts are deferred, so the document is already parsed).
+const byId = id => document.getElementById(id);
+
+export const totalSessionsGroup = byId('total-sessions-group');
+export const totalSessionsInput = byId('total-sessions');
+export const simulationRunsInput = byId('simulation-runs');
+export const calculateBtn = byId('calculate-btn');
+export const loadExampleBtn = byId('load-example-btn');
+export const normalizeBtn = byId('normalize-btn');
+export const errorMessage = byId('error-message');
+export const configurationTabs = Array.from(document.querySelectorAll('.configuration-tab'));
+export const configTabDemand = byId('config-tab-demand');
+export const configTabCurve = byId('config-tab-curve');
+export const configTabScenarios = byId('config-tab-scenarios');
+export const curveParameterGrid = byId('curve-parameter-grid');
+export const scenarioParameterBlocks = byId('scenario-parameter-blocks');
+export const resetCurvePresetBtn = byId('reset-curve-preset');
+
+export const modeSessionsBtn = byId('mode-sessions');
+export const modeProportionBtn = byId('mode-proportion');
+export const dayTabs = byId('day-tabs');
+export const copyFromDay = byId('copy-from-day');
+export const compareToggle = byId('compare-toggle');
+export const compareDay = byId('compare-day');
+export const linkedToggle = byId('linked-toggle');
+export const barsTrack = byId('bars-track');
+export const hourLabels = byId('hour-labels');
+export const hourGrid = byId('hour-grid');
+export const distTotalLabel = byId('dist-total-label');
+export const distSum = byId('dist-sum');
+export const resetDistributionBtn = byId('reset-distribution');
+export const presetButtons = Array.from(document.querySelectorAll('[data-preset]'));
+
+export const resultsSummary = byId('results-summary');
+export const resultsTabs = byId('results-tabs');
+export const tabBayRequirements = byId('tab-bay-requirements');
+export const tabDistributions = byId('tab-distributions');
+export const resultsTable = byId('results-table');
+export const resultsChart = byId('results-chart');
+export const noResults = byId('no-results');
+export const maxBaysDisplay = byId('max-bays');
+export const peakDayDisplay = byId('peak-day');
+export const recommendedBaysValueDisplay = byId('recommended-bays-value');
+export const recommendedBaysExplanation = byId('recommended-bays-explanation');
+export const resultsDayPicker = byId('results-day-picker');
+export const resultsTableTitle = byId('results-table-title');
+export const resultsChartTitle = byId('results-chart-title');
+export const resultsTbody = byId('results-tbody');
+export const bayRequirementsForecast = byId('bay-requirements-forecast');
+export const bayRequirementsForecastLoading = byId('bay-requirements-forecast-loading');
+export const bayRequirementsForecastSummary = byId('bay-requirements-forecast-summary');
+
+export const tabInvestment = byId('tab-investment');
+export const invCostPerBayInput = byId('inv-cost-per-bay');
+export const invMarginKwhInput = byId('inv-margin-kwh');
+export const invDiscountRateInput = byId('inv-discount-rate');
+export const invOpexBayInput = byId('inv-opex-bay');
+export const runInvestmentBtn = byId('run-investment-btn');
+export const investmentError = byId('investment-error');
+export const investmentSummary = byId('investment-summary');
+export const investmentResults = byId('investment-results');
+
+export const tabForecast = byId('tab-forecast');
+export const forecastBayCountInput = byId('forecast-bay-count');
+export const runForecastBtn = byId('run-forecast-btn');
+export const forecastError = byId('forecast-error');
+export const forecastSummary = byId('forecast-summary');
+export const forecastCharts = byId('forecast-charts');
+export const forecastTables = byId('forecast-tables');
+
+export const tabPowerConfig = byId('tab-power-config');
+export const powerP90Val = byId('power-p90-val');
+export const powerP95Val = byId('power-p95-val');
+export const powerP99Val = byId('power-p99-val');
+export const powerDetailNote = byId('power-detail-note');
+
+export const powerNumChargersInput = byId('power-num-chargers');
+export const powerMaxKwInput = byId('power-max-kw');
+export const powerBaysPerChargerInput = byId('power-bays-per-charger');
+export const installedBaysInput = byId('installed-bays');
+export const runPowerSimBtn = byId('run-power-sim-btn');
+export const powerSimError = byId('power-sim-error');
+export const powerSimResults = byId('power-sim-results');
+export const hardwareDependencyChain = byId('hardware-dependency-chain');
+export const tabExecutive = byId('tab-executive');
+export const executiveSummaryContent = byId('executive-summary-content');
+export const siteSummaryBays = byId('site-summary-bays');
+export const siteSummaryChargers = byId('site-summary-chargers');
+export const siteSummaryPower = byId('site-summary-power');
+export const siteSummaryService = byId('site-summary-service');
+export const siteSummaryIrr = byId('site-summary-irr');
+export const siteSummaryNpv = byId('site-summary-npv');

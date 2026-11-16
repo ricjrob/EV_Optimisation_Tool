@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import patch
 
-from src.BayCalculator import BayCalculator
-from src.DayProfile import DayProfile
-from src.ForecastScenarios import (
+from src.bay_calculator import BayCalculator
+from src.day_profile import DayProfile
+from src.forecast_scenarios import (
     SCENARIOS,
-    _year_curve_overrides,
     build_scenarios,
+    build_year_curve_overrides,
     weekly_recommendation,
 )
 
@@ -83,9 +83,11 @@ class ForecastScenarioConfigurationTests(unittest.TestCase):
         scenario = build_scenarios(configs)["steady_mandate"]
         calculator = BayCalculator()
 
-        overrides = _year_curve_overrides(calculator, scenario, year=2)
+        overrides = build_year_curve_overrides(calculator, scenario, year=2)
 
-        self.assertEqual(overrides["duration_scale"], calculator.curve_preset["duration_scale"])
+        self.assertEqual(
+            overrides["duration_scale"], calculator.curve_preset["duration_scale"]
+        )
         self.assertAlmostEqual(
             overrides["peak_kw_slope"], calculator.curve_preset["peak_kw_slope"] * 1.1
         )
@@ -111,7 +113,6 @@ class ForecastScenarioConfigurationTests(unittest.TestCase):
         self.assertAlmostEqual(uplifted_duration, baseline_duration / 1.1, places=5)
 
     def test_weekly_recommendation_reuses_identical_day_profiles(self):
-        profile = DayProfile.flat(24)
         day_profiles = {
             day: DayProfile.flat(24)
             for day in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -122,7 +123,7 @@ class ForecastScenarioConfigurationTests(unittest.TestCase):
         ]
 
         with patch(
-            "src.ForecastScenarios.run_scenario", return_value=records
+            "src.forecast_scenarios.run_scenario", return_value=records
         ) as run_scenario:
             recommendation = weekly_recommendation(
                 BayCalculator(), day_profiles, bay_count=5, simulation_runs=3

@@ -4,7 +4,7 @@ This module does not change the existing simulation logic in
 `BayCalculator`, `DayProfile`, or `InvestmentCalculator`. Each year it derives
 new arrival-rate and dwell-time parameter values from the scenario
 assumptions and feeds them into those existing components unchanged.
-"""  # noqa: N999
+"""
 
 from __future__ import annotations
 
@@ -12,11 +12,9 @@ import math
 import statistics
 from dataclasses import dataclass
 
-import pandas as pd
-
-from .BayCalculator import BayCalculator
-from .DayProfile import DayProfile
-from .InvestmentCalculator import InvestmentCalculator
+from .bay_calculator import BayCalculator
+from .day_profile import DayProfile
+from .investment_calculator import InvestmentCalculator
 
 HORIZON_YEARS = 10
 
@@ -119,7 +117,9 @@ def build_scenarios(
         if first_phase_rate <= -1.0 or second_phase_rate <= -1.0:
             raise ValueError("Annual growth rates must be greater than -100%")
         if not 0.0 <= charging_speed_uplift <= 10.0:
-            raise ValueError("Annual charging-speed uplift must be between 0% and 1000%")
+            raise ValueError(
+                "Annual charging-speed uplift must be between 0% and 1000%"
+            )
         if dwell_variance not in _DWELL_VARIANCE_JITTER:
             raise ValueError("Dwell-time variance must be low, moderate, or high")
         if clustering_factor <= 0.0:
@@ -173,7 +173,7 @@ def _ramped_clustering_factor(clustering_factor: float, year: int) -> float:
     return 1.0 + (clustering_factor - 1.0) * progress
 
 
-def _year_profile(
+def build_year_profile(
     base_profile: DayProfile, scenario: Scenario, year: int
 ) -> DayProfile:
     # Year 1 has zero elapsed growth years, so it matches today's baseline profile.
@@ -190,7 +190,7 @@ def _year_profile(
     return DayProfile(clustered_dist, total_sessions)
 
 
-def _year_curve_overrides(
+def build_year_curve_overrides(
     base_calculator: BayCalculator, scenario: Scenario, year: int
 ) -> dict[str, float]:
     # Year 1 matches today's curve. Later years increase every absolute
@@ -217,8 +217,8 @@ def run_scenario(sim_model: SimModel, scenario_params: Scenario) -> list[dict]:
     results: list[dict] = []
 
     for year in range(1, HORIZON_YEARS + 1):
-        year_profile = _year_profile(sim_model.base_profile, scenario_params, year)
-        curve_overrides = _year_curve_overrides(
+        year_profile = build_year_profile(sim_model.base_profile, scenario_params, year)
+        curve_overrides = build_year_curve_overrides(
             sim_model.calculator, scenario_params, year
         )
 
@@ -226,6 +226,7 @@ def run_scenario(sim_model: SimModel, scenario_params: Scenario) -> list[dict]:
             buffer_mean_minutes=sim_model.calculator.buffer_mean_minutes,
             buffer_stddev_minutes=sim_model.calculator.buffer_stddev_minutes,
             curve_preset=curve_overrides,
+            rng=sim_model.calculator.rng,
         )
         dwell_samples = [year_calculator.sample_session()[0] for _ in range(200)]
         mean_dwell_time = sum(dwell_samples) / len(dwell_samples)
@@ -242,6 +243,7 @@ def run_scenario(sim_model: SimModel, scenario_params: Scenario) -> list[dict]:
             cost_per_bay=1.0,
             gross_margin_per_kwh=0.0,
             curve_preset=curve_overrides,
+            rng=sim_model.calculator.rng,
         )
         loss_result = investment_calc.simulate_scenarios(
             year_profile, [sim_model.bay_count], sim_model.simulation_runs
@@ -258,31 +260,33 @@ def run_scenario(sim_model: SimModel, scenario_params: Scenario) -> list[dict]:
             * year_profile.get_total_sessions_per_day()
         )
 
-        results.append({
-            "year": year,
-            "scenario_name": scenario_params.name,
-            "total_sessions": year_profile.get_total_sessions_per_day(),
-            "peak_arrival_rate": peak_arrival_rate,
-            "mean_dwell_time": mean_dwell_time,
-            "required_bays": required_bays,
-            "service_level": service_level,
-            "queue_length": lost,
-            "charger_power_kw": scenario_params.charger_power_kw,
-            "bay_count": sim_model.bay_count,
-        })
+        results.append(
+            {
+                "year": year,
+                "scenario_name": scenario_params.name,
+                "total_sessions": year_profile.get_total_sessions_per_day(),
+                "peak_arrival_rate": peak_arrival_rate,
+                "mean_dwell_time": mean_dwell_time,
+                "required_bays": required_bays,
+                "service_level": service_level,
+                "queue_length": lost,
+                "charger_power_kw": scenario_params.charger_power_kw,
+                "bay_count": sim_model.bay_count,
+            }
+        )
 
     return results
 
 
 def run_all_scenarios(
     sim_model: SimModel, scenarios: dict[str, Scenario] | None = None
-) -> pd.DataFrame:
+) -> list[dict]:
     """Runs all three scenarios through the existing simulation and returns a
-    combined per-year, per-scenario result table."""
+    combined list of per-year, per-scenario result records."""
     all_results: list[dict] = []
     for scenario in (scenarios or SCENARIOS).values():
         all_results.extend(run_scenario(sim_model, scenario))
-    return pd.DataFrame(all_results)
+    return all_results
 
 
 def run_investment_scenarios(
@@ -298,11 +302,13 @@ def run_investment_scenarios(
     """
     scenario_groups: list[dict] = []
     for scenario in (scenarios or SCENARIOS).values():
-        annual_operations = {bays: [] for bays in bay_counts}
+        annual_operations: dict[int, list[tuple[float, float, float]]] = {
+            bays: [] for bays in bay_counts
+        }
 
         for year in range(1, HORIZON_YEARS + 1):
-            year_profile = _year_profile(sim_model.base_profile, scenario, year)
-            year_curve = _year_curve_overrides(
+            year_profile = build_year_profile(sim_model.base_profile, scenario, year)
+            year_curve = build_year_curve_overrides(
                 sim_model.calculator, scenario, year
             )
             year_calculator = InvestmentCalculator(
@@ -312,6 +318,7 @@ def run_investment_scenarios(
                 opex_per_bay=investment_calculator.opex_per_bay,
                 horizon_years=investment_calculator.horizon_years,
                 curve_preset=year_curve,
+                rng=sim_model.calculator.rng,
             )
             yearly_results = year_calculator.simulate_scenarios(
                 year_profile, bay_counts, sim_model.simulation_runs
@@ -404,5 +411,6 @@ if __name__ == "__main__":
         base_profile=base_profile, calculator=base_calculator, bay_count=10
     )
 
-    forecast_df = run_all_scenarios(sim_model)
-    print(forecast_df.to_string(index=False))
+    forecast_records = run_all_scenarios(sim_model)
+    for record in forecast_records:
+        print(record)

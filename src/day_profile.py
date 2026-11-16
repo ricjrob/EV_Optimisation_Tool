@@ -2,7 +2,6 @@ class DayProfile:
     def __init__(self, hourly_distribution: list[float], total_sessions_per_day: int):
         self.total_sessions_per_day = total_sessions_per_day
         self.hourly_distribution = hourly_distribution
-        self.peakSessionsPerHour = 0
 
     def get_day_profile(self) -> list[float]:
         return self.hourly_distribution
@@ -23,15 +22,8 @@ class DayProfile:
                 peak_hour = i
         return peak_hour
 
-    def set_hourly_distribution_proportional(self, dist: list[float] = None):
-        if dist is None:
-            dist = self.hourly_distribution
-        if len(dist) != 24:
-            raise ValueError("Hourly distribution must have 24 values")
-        total = sum(dist)
-        if total == 0:
-            raise ValueError("Distribution cannot be all zeros")
-        self.hourly_distribution = [v / total for v in dist]
+    def set_hourly_distribution_proportional(self, dist: list[float] | None = None):
+        self.set_hourly_distribution(self.hourly_distribution if dist is None else dist)
         if not self.validate_distribution():
             raise ValueError("Hourly distribution must sum to 1.0")
 

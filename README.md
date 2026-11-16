@@ -15,8 +15,14 @@ This MVP estimates how many charging bays are required from:
 - Hourly demand shape
 - Average service time
 - Per-session buffer sampled from a normal distribution with mean 4 minutes and standard deviation 1 minute
-- Optional charge-curve strategy 
+- Optional charge-curve parameters (`profile.curve_preset`)
 
+Bays are sized to **peak concurrency**: each hour's arrivals are Poisson with the
+profile's expected rate and uniform within the hour; every session occupies a bay
+for its simulated DC charge time plus buffer; the bays needed in an hour is the
+highest number of simultaneously occupied bays during it, including vehicles still
+charging from earlier hours (sessions running past midnight wrap onto the start of
+the day). Monte Carlo runs are aggregated into medians and 95% confidence intervals.
 It is intended as a transparent baseline that can be extended with richer forecasting inputs later.
 
 ## Current Capabilities
@@ -47,17 +53,24 @@ It is intended as a transparent baseline that can be extended with richer foreca
 
 Important files and folders:
 
-- app.py: API entrypoint, request models, static serving
-- src/apiModel.py: glue layer between profile and calculator
-- src/DayProfile.py: distribution validation and presets
-- src/BayCalculator.py: bay calculations and utilisation logic
-- src/BayResult.py: result container and summary helpers
-- src/InvestmentCalculator.py: loss simulation and IRR/payback analysis per bay count
-- src/InvestmentResult.py: investment scenario result container
+- app.py: FastAPI app factory (mounts static files, routes, error handlers) and dev server entrypoint
+- api/schemas.py: Pydantic request models and validation limits
+- api/routes.py: REST endpoints
+- api/services.py: request-to-profile resolution and Monte Carlo aggregation
+- api/errors.py: error handlers (all errors return JSON with a string `detail`)
+- src/api_model.py: glue layer between profile and calculator
+- src/day_profile.py: distribution validation and presets
+- src/bay_calculator.py: charge-curve physics and peak-concurrency bay sizing
+- src/bay_result.py: result container and summary helpers
+- src/power_calculator.py: peak power needs and charger load-balancing simulation
+- src/power_result.py: power result containers
+- src/investment_calculator.py: loss simulation and IRR/payback analysis per bay count
+- src/investment_result.py: investment scenario result container
+- src/forecast_scenarios.py: ten-year growth scenarios
 - static/index.html: frontend structure
-- static/script.js: frontend state, validation, API calls
-- static/planning-services.js: shared Site Configuration state and workflow domain services
+- static/js/: frontend ES modules (`main.js` is the entry point; one module per tab plus state, API client, charts and escaping helpers)
 - static/style.css: frontend styling
+- test/: unit and API tests (`pytest`)
 - WEB_FRONTEND_README.md: frontend and API contract details
 
 ## Quick Start
@@ -74,6 +87,9 @@ pip install -r requirements.txt
 python app.py
 ```
 
+The server binds to `127.0.0.1:8000` by default; set `HOST` and `PORT` to change
+this (for example `HOST=0.0.0.0` to expose it on the network).
+
 Alternative dev server:
 
 ```bash
@@ -83,6 +99,18 @@ uvicorn app:app --reload
 3. Open in browser
 
 http://localhost:8000
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest        # tests
+ruff check . && ruff format app.py api src test   # lint and format
+mypy                    # type check
+```
+
+CI (`.github/workflows/tests.yml`) runs the same checks. Reference papers placed in
+`docs/*.pdf` are git-ignored.
 
 ## API Overview
 
@@ -94,9 +122,11 @@ Accepted profile formats:
 
 - Legacy: profile.hourly_dist as 24-value distribution
 - New: profile.hourly_editor with day-based editor data
-- Optional charge-curve fields:
-	- profile.charge_curve_id
-	- profile.session_mix (used when charge_curve_id is mixed)
+- Optional fields:
+	- profile.charge_curve_id (only `dc_fast` is supported)
+	- profile.curve_preset (overrides of the charge-curve parameters)
+	- profile.simulation_runs (1-1000)
+	- profile.seed (integer; the same inputs and seed give identical results)
 
 Returns:
 
@@ -106,7 +136,7 @@ Returns:
 - summary object
 - active_day, day_order, day_results
 - overall_peak_bays, peak_day
-- charge_curve_id, session_mix (normalized mix when using mixed mode)
+- charge_curve_id
 
 ### GET /api/presets
 
@@ -123,10 +153,7 @@ Returns built-in profile presets, including:
 
 Returns available charge-curve options for frontend selector binding:
 
-- legacy
-- ac_l2
-- dc_fast
-- mixed
+- dc_fast (the only supported curve)
 
 ### GET /api/example
 
@@ -140,13 +167,13 @@ For complete request and response examples, see WEB_FRONTEND_README.md.
 - Any input hourly values are normalized before calculation.
 - In sessions editor mode, total sessions are inferred from the selected active day.
 - The calculator samples one buffer value per session from a truncated normal distribution with mean 4 minutes and standard deviation 1 minute.
-- charge_curve_id is validated server-side; unsupported values return HTTP 400.
-- mixed session_mix values are normalized to sum to 1.0 and must include at least one positive weight.
-- The calculator now uses a fixed DC-only model with an internal per-session buffer distribution.
+- Request validation is declarative (Pydantic); any invalid request returns HTTP 400 with a string `detail`. Unexpected failures return HTTP 500 with a generic message and are logged server-side.
+- Limits: up to 10,000 sessions per day, 1,000 simulation runs, 1,000 bays.
+- The calculator uses a fixed DC-only model with an internal per-session buffer distribution. Arrival SOC, target SOC and minimum session length are part of the curve preset.
+- Simulation endpoints run in the server threadpool and keep no shared state between requests.
 
 ## Next Steps
 
-- Add automated tests for API request variants
 - Add scenario save/compare in UI
 - Add CSV export for hourly results
 

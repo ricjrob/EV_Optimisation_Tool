@@ -1,16 +1,14 @@
-import random
 import unittest
 
-from src.BayCalculator import BayCalculator
-from src.DayProfile import DayProfile
-from src.PowerCalculator import PowerCalculator
-from src.PowerResult import ChargerConfig, ChargerSimulationResult, PeakPowerNeeds
+from src.bay_calculator import BayCalculator
+from src.day_profile import DayProfile
+from src.power_calculator import PowerCalculator
+from src.power_result import ChargerConfig, ChargerSimulationResult, PeakPowerNeeds
 
 
 class PowerNeedsTests(unittest.TestCase):
     def setUp(self):
-        random.seed(42)
-        self.calculator = BayCalculator()
+        self.calculator = BayCalculator(seed=42)
 
     def test_percentile_power_needs_single_and_concurrent(self):
         power_needs = PowerCalculator.calculate_peak_power_needs(
@@ -39,9 +37,8 @@ class PowerNeedsTests(unittest.TestCase):
 
 class ChargerSimulationTests(unittest.TestCase):
     def setUp(self):
-        random.seed(42)
         self.profile = DayProfile.flat(48)
-        self.calc = BayCalculator()
+        self.calc = BayCalculator(seed=42)
 
     def test_charger_config_validation(self):
         with self.assertRaises(ValueError):
@@ -56,8 +53,14 @@ class ChargerSimulationTests(unittest.TestCase):
         generous_config = ChargerConfig(
             num_chargers=4, max_kw_per_charger=400, bays_per_charger=1
         )
+        # Same seed => both configs see identical simulated vehicles, so the
+        # comparison isolates the effect of the power cap.
         res_generous = PowerCalculator.simulate_charger_config(
-            self.profile, generous_config, simulation_runs=2, calculator=self.calc
+            self.profile,
+            generous_config,
+            simulation_runs=2,
+            calculator=self.calc,
+            seed=1,
         )
 
         # Capped capacity: 1 charger of 150kW shared across 4 bays (37.5kW per bay when full)
@@ -65,7 +68,11 @@ class ChargerSimulationTests(unittest.TestCase):
             num_chargers=1, max_kw_per_charger=150, bays_per_charger=4
         )
         res_constrained = PowerCalculator.simulate_charger_config(
-            self.profile, constrained_config, simulation_runs=2, calculator=self.calc
+            self.profile,
+            constrained_config,
+            simulation_runs=2,
+            calculator=self.calc,
+            seed=1,
         )
 
         # Under tight power capping, delayed sessions and average dwell time extension should be higher

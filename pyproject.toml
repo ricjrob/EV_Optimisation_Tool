@@ -1,0 +1,20 @@
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N"]
+# E501: line wrapping is left to `ruff format`. B905: zip() lengths are
+# equal by construction throughout this codebase.
+ignore = ["E501", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+check_untyped_defs = true
+files = ["app.py", "api", "src"]

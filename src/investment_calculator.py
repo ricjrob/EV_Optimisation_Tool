@@ -3,9 +3,9 @@ import math
 import random
 import statistics
 
-from .BayCalculator import BayCalculator
-from .DayProfile import DayProfile
-from .InvestmentResult import InvestmentScenario
+from .bay_calculator import BayCalculator
+from .day_profile import DayProfile
+from .investment_result import InvestmentScenario
 
 DAYS_PER_YEAR = 365.0
 MINUTES_PER_HOUR = 60.0
@@ -28,6 +28,7 @@ class InvestmentCalculator:
         opex_per_bay: float = 0.0,
         horizon_years: int = 10,
         curve_preset: dict[str, float] | None = None,
+        rng: random.Random | None = None,
     ):
         if cost_per_bay <= 0:
             raise ValueError("Cost per bay must be positive")
@@ -46,6 +47,7 @@ class InvestmentCalculator:
         self.opex_per_bay = float(opex_per_bay)
         self.horizon_years = int(horizon_years)
         self.curve_preset = curve_preset
+        self.rng = rng if rng is not None else random.Random()
 
     # ------------------------------------------------------------------
     # Simulation
@@ -56,7 +58,7 @@ class InvestmentCalculator:
         bay_counts: list[int],
         simulation_runs: int = 25,
     ) -> list[InvestmentScenario]:
-        calculator = BayCalculator(curve_preset=self.curve_preset)
+        calculator = BayCalculator(curve_preset=self.curve_preset, rng=self.rng)
         runs = max(1, int(simulation_runs))
         return [
             self._evaluate_bays(profile, bays, runs, calculator) for bays in bay_counts
@@ -160,7 +162,7 @@ class InvestmentCalculator:
         total = profile.get_total_sessions_per_day()
         dist = profile.get_day_profile()
         peak_sessions = max(p * total for p in dist)
-        calculator = BayCalculator(curve_preset=self.curve_preset)
+        calculator = BayCalculator(curve_preset=self.curve_preset, rng=self.rng)
         samples = [calculator.sample_session()[0] for _ in range(150)]
         mean_minutes = statistics.mean(samples) if samples else 30.0
         return max(1, math.ceil(peak_sessions * mean_minutes / MINUTES_PER_HOUR))
@@ -234,7 +236,7 @@ class InvestmentCalculator:
             count = max(0, round(proportion * total))
             for _ in range(count):
                 arrivals.append(
-                    hour * MINUTES_PER_HOUR + random.random() * MINUTES_PER_HOUR
+                    hour * MINUTES_PER_HOUR + calculator.rng.random() * MINUTES_PER_HOUR
                 )
         arrivals.sort()
 

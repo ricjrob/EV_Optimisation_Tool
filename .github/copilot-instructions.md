@@ -13,20 +13,23 @@ This repository is a lightweight EV charging bay demand model with a FastAPI bac
 - `uvicorn app:app --reload`
 
 ## Key files
-- `app.py` — FastAPI app, REST endpoints, static file serving
-- `src/apiModel.py` — profile/calculator wiring and execution
-- `src/DayProfile.py` — hourly distribution validation and presets
-- `src/BayCalculator.py` — bay calculation and utilisation logic
-- `static/index.html`, `static/script.js`, `static/style.css` — frontend interface
+- `app.py` — FastAPI app wiring (static files, router, error handlers) and dev server entrypoint
+- `api/schemas.py` — Pydantic request models and limits; `api/routes.py` — REST endpoints; `api/services.py` — profile resolution and aggregation
+- `src/api_model.py` — profile/calculator wiring and execution
+- `src/day_profile.py` — hourly distribution validation and presets
+- `src/bay_calculator.py` — charge-curve physics and peak-concurrency bay sizing
+- `static/index.html`, `static/js/` (ES modules, entry `main.js`), `static/style.css` — frontend interface
 
 ## Behavior notes
 - `DayProfile` expects 24 hourly values that sum close to 1.0
-- `BayCalculator` converts service time to bay-hours and applies utilisation + safety buffer
+- `BayCalculator` draws Poisson arrivals per hour, simulates each session's charge time plus buffer, and sizes bays to peak concurrent occupancy (sessions carry over between hours and wrap past midnight)
+- All randomness uses a per-calculator `random.Random`; pass `profile.seed` for reproducible runs
 - `app.py` returns `peak_bays`, `peak_hour`, and a summary object
 
 ## When modifying
 - Keep frontend and backend model expectations consistent
-- Validate hourly distribution length and sum before calculation
+- Validation lives in `api/schemas.py`; errors must stay HTTP 400 with a string `detail`
+- Run `python -m pytest`, `ruff check .`, `ruff format app.py api src test` and `mypy` (see `requirements-dev.txt`)
 - Preserve the simple MVP design; avoid over-engineering unless adding explicit features
 
 ## Documentation links

@@ -6,10 +6,10 @@ For the high-level project overview and architecture notes, see README.md.
 
 ## Files
 
-- app.py: FastAPI backend server and API routes
+- app.py: FastAPI app entrypoint (routes live in api/routes.py, request models in api/schemas.py)
 - static/index.html: frontend markup
 - static/style.css: frontend styles
-- static/script.js: editor logic, validation, and API calls
+- static/js/: ES modules (main.js entry point; editor logic, validation and API calls split per tab)
 
 ## Quick Start
 
@@ -50,8 +50,7 @@ The hourly distribution editor now supports:
 Calculator behavior is fixed to the backend model:
 
 - Total daily sessions
-- Charge curve strategy is handled internally by the app
-- Mixed-session split inputs (DC fast % and AC L2 %) when mixed strategy is selected
+- Charge curve strategy is handled internally by the app (DC fast only)
 
 The results panel has three tabs:
 
@@ -100,9 +99,10 @@ Legacy request format:
 {
   "profile": {
     "total_sessions": 100,
-    "charge_curve_id": "legacy",
-    "session_mix": null,
-    "hourly_dist": [0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.08]
+    "charge_curve_id": "dc_fast",
+    "simulation_runs": 10,
+    "seed": 42,
+    "hourly_dist": [0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.08]0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.08]
   }
 }
 ```
@@ -115,11 +115,7 @@ New editor-aware request format:
 {
   "profile": {
     "total_sessions": 100,
-    "charge_curve_id": "mixed",
-    "session_mix": {
-      "dc_fast": 0.4,
-      "ac_l2": 0.6
-    },
+    "charge_curve_id": "dc_fast",
     "hourly_editor": {
       "mode": "sessions",
       "linked": false,
@@ -143,8 +139,10 @@ Notes:
 - When mode is sessions, total_sessions is inferred from the selected active_day values.
 - When mode is proportion, total_sessions comes from profile.total_sessions.
 - All hourly arrays must contain 24 non-negative values.
-- Supported charge_curve_id values: legacy, ac_l2, dc_fast, mixed.
-- session_mix is used only for mixed and is normalized by the backend to sum to 1.0.
+- Supported charge_curve_id value: dc_fast.
+- simulation_runs is 1-1000 and seed is an optional integer for reproducible results.
+- Limits: 10,000 sessions per day, 1,000 bays; violations return HTTP 400.
+- Bays needed per hour is the peak number of simultaneously occupied bays in that hour (including vehicles carried over from earlier hours); results are the median across simulation runs.
 - The calculator always uses the backend's fixed DC-only buffer model.
 
 Successful response format:
@@ -182,20 +180,12 @@ Successful response format:
         "max_utilisation": 0.78
       },
       "total_sessions": 100,
-      "charge_curve_id": "mixed",
-      "session_mix": {
-        "dc_fast": 0.4,
-        "ac_l2": 0.6
-      }
+      "charge_curve_id": "dc_fast"
     }
   },
   "overall_peak_bays": 6,
   "peak_day": "Tue",
-  "charge_curve_id": "mixed",
-  "session_mix": {
-    "dc_fast": 0.4,
-    "ac_l2": 0.6
-  },
+  "charge_curve_id": "dc_fast",
   "summary": {
     "peak_bays": 5,
     "peak_hour": 8,
@@ -205,11 +195,11 @@ Successful response format:
 }
 ```
 
-Error response format (FastAPI):
+Error response format (all validation failures are HTTP 400 with a string `detail`):
 
 ```json
 {
-  "detail": "Hourly distribution must have 24 values"
+  "detail": "profile.hourly_dist: List should have at least 24 items after validation, not 2"
 }
 ```
 
@@ -325,7 +315,7 @@ Returns curve selector options for the frontend. Each option includes:
 
 ### GET /api/example
 
-Returns an example profile payload that the UI can load, including charge_curve_id and session_mix fields.
+Returns an example profile payload that the UI can load, including charge_curve_id.
 
 ## Troubleshooting
 

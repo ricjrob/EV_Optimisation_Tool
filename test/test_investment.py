@@ -2,8 +2,8 @@ import math
 import random
 import unittest
 
-from src.DayProfile import DayProfile
-from src.InvestmentCalculator import InvestmentCalculator
+from src.day_profile import DayProfile
+from src.investment_calculator import InvestmentCalculator
 
 
 class FinancialMathTests(unittest.TestCase):
@@ -80,9 +80,7 @@ class FinancialMathTests(unittest.TestCase):
         self.assertAlmostEqual(result.annual_net_cashflow, first_year_cashflow)
         self.assertAlmostEqual(
             result.npv,
-            -100.0
-            + first_year_cashflow / 1.08
-            + second_year_cashflow / 1.08**2,
+            -100.0 + first_year_cashflow / 1.08 + second_year_cashflow / 1.08**2,
         )
         self.assertLess(result.simple_payback_years, 1.0)
 
@@ -116,7 +114,6 @@ class FinancialMathTests(unittest.TestCase):
 
 class LossSimulationTests(unittest.TestCase):
     def setUp(self):
-        random.seed(7)
         self.profile = DayProfile.flat(48)
         self.calc = InvestmentCalculator(
             cost_per_bay=10000.0,
@@ -124,6 +121,7 @@ class LossSimulationTests(unittest.TestCase):
             discount_rate_pct=8.0,
             opex_per_bay=500.0,
             horizon_years=10,
+            rng=random.Random(7),
         )
 
     def test_lost_sessions_decrease_as_bays_increase(self):

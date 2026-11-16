@@ -1,11 +1,11 @@
-from .BayResult import BayResult
-from .BayCalculator import BayCalculator
-from .DayProfile import DayProfile
-from .PowerCalculator import PowerCalculator
-from .PowerResult import ChargerConfig, ChargerSimulationResult, PeakPowerNeeds
+from .bay_calculator import BayCalculator
+from .bay_result import BayResult
+from .day_profile import DayProfile
+from .power_calculator import PowerCalculator
+from .power_result import ChargerConfig, ChargerSimulationResult, PeakPowerNeeds
 
 
-class apiModel:
+class ApiModel:
     def __init__(self):
         self.profile: DayProfile | None = None
         self.calculator: BayCalculator | None = None
@@ -18,12 +18,10 @@ class apiModel:
 
     def set_calculator(
         self,
-        charge_curve_id: str | None = None,
         curve_preset: dict[str, float] | None = None,
+        seed: int | None = None,
     ) -> None:
-        self.calculator = BayCalculator(
-            charge_curve_id=charge_curve_id, curve_preset=curve_preset
-        )
+        self.calculator = BayCalculator(curve_preset=curve_preset, seed=seed)
 
     def run(self) -> BayResult:
         if not self.profile or not self.calculator:
@@ -54,8 +52,3 @@ class apiModel:
             simulation_runs=simulation_runs,
             calculator=self.calculator,
         )
-
-    # not used in app
-    def reset(self) -> None:
-        self.profile = None
-        self.calculator = None

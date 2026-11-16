@@ -1,10 +1,9 @@
 import math
-import random
 import statistics
 
-from .BayCalculator import BayCalculator
-from .DayProfile import DayProfile
-from .PowerResult import ChargerConfig, ChargerSimulationResult, PeakPowerNeeds
+from .bay_calculator import BayCalculator
+from .day_profile import DayProfile
+from .power_result import ChargerConfig, ChargerSimulationResult, PeakPowerNeeds
 
 
 def _percentile(data: list[float], pct: float) -> float:
@@ -74,8 +73,12 @@ class PowerCalculator:
         charger_config: ChargerConfig,
         simulation_runs: int = 10,
         calculator: BayCalculator | None = None,
+        seed: int | None = None,
     ) -> ChargerSimulationResult:
         calc = calculator or BayCalculator()
+        if seed is not None:
+            # Same seed => same simulated vehicles, so configs are comparable.
+            calc.rng.seed(seed)
         runs = max(1, int(simulation_runs))
 
         run_results = [
@@ -146,8 +149,8 @@ class PowerCalculator:
         for hour, proportion in enumerate(dist):
             count = max(0, round(proportion * total_sessions))
             for _ in range(count):
-                arrival_min = hour * 60.0 + random.random() * 60.0
-                initial_soc, target_soc = calc._draw_soc_pair_for_curve("dc_fast")
+                arrival_min = hour * 60.0 + calc.rng.random() * 60.0
+                initial_soc, target_soc = calc.draw_soc_pair()
                 battery_kwh = calc._sample_battery_kwh(curve)
                 peak_kw = calc._sample_peak_kw(curve, battery_kwh)
                 buffer_min = calc._draw_buffer_minutes()
@@ -162,23 +165,25 @@ class PowerCalculator:
                 )
                 unconstrained_total_dwell = unconstrained_charge_min + buffer_min
 
-                sessions_data.append({
-                    "arrival_min": arrival_min,
-                    "initial_soc": initial_soc,
-                    "target_soc": target_soc,
-                    "current_soc": initial_soc,
-                    "battery_kwh": battery_kwh,
-                    "peak_kw": peak_kw,
-                    "efficiency": curve["efficiency"],
-                    "buffer_min": buffer_min,
-                    "unconstrained_dwell": unconstrained_total_dwell,
-                    "unconstrained_charge_min": unconstrained_charge_min,
-                    "energy_kwh": energy_kwh,
-                    "start_charge_min": None,
-                    "finish_charge_min": None,
-                    "departure_min": None,
-                    "status": "waiting",  # waiting, charging, buffer, finished
-                })
+                sessions_data.append(
+                    {
+                        "arrival_min": arrival_min,
+                        "initial_soc": initial_soc,
+                        "target_soc": target_soc,
+                        "current_soc": initial_soc,
+                        "battery_kwh": battery_kwh,
+                        "peak_kw": peak_kw,
+                        "efficiency": curve["efficiency"],
+                        "buffer_min": buffer_min,
+                        "unconstrained_dwell": unconstrained_total_dwell,
+                        "unconstrained_charge_min": unconstrained_charge_min,
+                        "energy_kwh": energy_kwh,
+                        "start_charge_min": None,
+                        "finish_charge_min": None,
+                        "departure_min": None,
+                        "status": "waiting",  # waiting, charging, buffer, finished
+                    }
+                )
 
         sessions_data.sort(key=lambda s: s["arrival_min"])
         num_sessions = len(sessions_data)
@@ -258,10 +263,10 @@ class PowerCalculator:
             for c in range(num_chargers):
                 charger_bays = range(c * bays_per_charger, (c + 1) * bays_per_charger)
                 active_s_indices = [
-                    bay_occupant[b]
+                    occupant
                     for b in charger_bays
-                    if bay_occupant[b] is not None
-                    and sessions_data[bay_occupant[b]]["status"] == "charging"
+                    if (occupant := bay_occupant[b]) is not None
+                    and sessions_data[occupant]["status"] == "charging"
                 ]
 
                 req_powers = []
@@ -310,9 +315,9 @@ class PowerCalculator:
 
             # 4. Advance buffer state & free bays when buffer elapses
             for b in range(total_bays):
-                s_idx = bay_occupant[b]
-                if s_idx is not None:
-                    s = sessions_data[s_idx]
+                occupant_idx = bay_occupant[b]
+                if occupant_idx is not None:
+                    s = sessions_data[occupant_idx]
                     if s["status"] == "buffer":
                         # Exact departure time, not snapped to the grid, so
                         # the buffer stage doesn't add quantization bias.

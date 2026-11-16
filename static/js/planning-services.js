@@ -1,5 +1,4 @@
-(() => {
-class SiteConfigurationStore {
+export class SiteConfigurationStore {
     constructor(initialState) {
         this.value = { ...initialState };
         this.listeners = new Set();
@@ -17,7 +16,7 @@ class SiteConfigurationStore {
     }
 }
 
-const DemandPlanningService = {
+export const DemandPlanningService = {
     getYearOneMetrics(forecastResult, scenarioName) {
         const rows = forecastResult?.scenarios || [];
         return rows.find(row => row.scenario_name === scenarioName && row.year === 1) || null;
@@ -31,7 +30,7 @@ const DemandPlanningService = {
     }
 };
 
-const ForecastInfrastructureService = {
+export const ForecastInfrastructureService = {
     getYearTenInfrastructurePosition(forecastResult, config) {
         const year10Bays = forecastResult?.weekly_recommendation?.year10_bays;
         const peakSiteLoads = forecastResult?.peak_site_loads;
@@ -55,7 +54,7 @@ const ForecastInfrastructureService = {
     }
 };
 
-const PowerSizingService = {
+export const PowerSizingService = {
     // Sizes the smallest whole number of chargers covering the requested bays;
     // installed bays are always chargers x bays per charger.
     deriveHardware(requiredBays, baysPerCharger, chargerPowerKw) {
@@ -81,7 +80,7 @@ const PowerSizingService = {
     }
 };
 
-const FinancialAnalysisService = {
+export const FinancialAnalysisService = {
     getSelectedScenario(result, scenarioName, installedBays) {
         const group = (result?.scenario_groups || []).find(
             item => item.scenario_name === scenarioName
@@ -93,7 +92,7 @@ const FinancialAnalysisService = {
     }
 };
 
-const ExecutiveSummaryService = {
+export const ExecutiveSummaryService = {
     createNarrative(config, riskRows) {
         if (!config.installedBays || !config.chargerCount || !config.financialScenario) {
             return 'Complete demand, hardware, and financial evaluation to generate the site recommendation.';
@@ -110,13 +109,3 @@ const ExecutiveSummaryService = {
         return `The recommended deployment is ${config.installedBays} charging bays supported by ${config.chargerCount} × ${config.chargerPowerKw} kW chargers. This configuration has a ${(config.serviceLevel * 100).toFixed(1)}% service level, an estimated IRR of ${financial.irr_pct?.toFixed(1) ?? 'n/a'}%, an NPV of ${config.formatCurrency(financial.npv)}, and a discounted payback period of ${config.formatPayback(financial.discounted_payback_years)}.${risk}`;
     }
 };
-
-window.PlanningServices = {
-    SiteConfigurationStore,
-    DemandPlanningService,
-    ForecastInfrastructureService,
-    PowerSizingService,
-    FinancialAnalysisService,
-    ExecutiveSummaryService
-};
-})();
