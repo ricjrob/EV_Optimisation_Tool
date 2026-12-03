@@ -112,6 +112,9 @@ def calculate(request: CalculationRequest):
 
     charger_simulation_data = None
     if request.charger_config is not None:
+        # The day loop leaves the model on the last day; simulate the active
+        # day so results match /api/power-simulation.
+        model.set_profile(*day_inputs[active_day])
         sim_res = model.run_power_simulation(
             _to_charger_config(request.charger_config),
             simulation_runs=simulation_runs,

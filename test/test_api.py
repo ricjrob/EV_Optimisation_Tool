@@ -63,6 +63,31 @@ class CalculateTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["charger_simulation"]["total_bays"], 4)
 
+    def test_charger_simulation_uses_active_day(self):
+        # Sun is last in day order and busier; the simulation must use Mon.
+        response = client.post(
+            "/api/calculate",
+            json={
+                "profile": {
+                    "total_sessions": 24,
+                    "hourly_editor": {
+                        "mode": "sessions",
+                        "active_day": "Mon",
+                        "days": {"Mon": [1.0] * 24, "Sun": [10.0] * 24},
+                    },
+                    "simulation_runs": 2,
+                    "seed": 11,
+                },
+                "charger_config": {
+                    "num_chargers": 2,
+                    "max_kw_per_charger": 300,
+                    "bays_per_charger": 2,
+                },
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["charger_simulation"]["total_sessions"], 24)
+
     def test_hourly_editor_returns_all_days(self):
         days = {day: [0.0, 2.0] + [1.0] * 22 for day in ("Mon", "Tue", "Wed")}
         response = client.post(
