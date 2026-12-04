@@ -59,6 +59,25 @@ def resolve_profile_distributions(
     return editor.active_day, resolved_days, day_order
 
 
+def weekly_day_weights(
+    day_inputs: dict[str, tuple[int, list[float]]],
+) -> list[tuple[int, list[float], float]]:
+    """Groups identical days so each distinct profile is simulated once.
+
+    Returns (total_sessions, hourly_dist, weight) where weight is the share of
+    the supplied days that use that profile (weights sum to 1).
+    """
+    counts: dict[tuple[int, tuple[float, ...]], int] = {}
+    for total_sessions, hourly_dist in day_inputs.values():
+        key = (total_sessions, tuple(hourly_dist))
+        counts[key] = counts.get(key, 0) + 1
+    day_count = len(day_inputs)
+    return [
+        (total_sessions, list(hourly_dist), count / day_count)
+        for (total_sessions, hourly_dist), count in counts.items()
+    ]
+
+
 def make_calculator(profile: ProfileConfig) -> BayCalculator:
     return BayCalculator(curve_preset=profile.curve_preset, seed=profile.seed)
 

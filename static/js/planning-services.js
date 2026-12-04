@@ -109,3 +109,47 @@ export const ExecutiveSummaryService = {
         return `The recommended deployment is ${config.installedBays} charging bays supported by ${config.chargerCount} × ${config.chargerPowerKw} kW chargers. This configuration has a ${(config.serviceLevel * 100).toFixed(1)}% service level, an estimated IRR of ${financial.irr_pct?.toFixed(1) ?? 'n/a'}%, an NPV of ${config.formatCurrency(financial.npv)}, and a discounted payback period of ${config.formatPayback(financial.discounted_payback_years)}.${risk}`;
     }
 };
+// Plain-English investment verdict for one bay option:
+// strong = pays back (after the cost of money) within 5 years with positive 10-year value;
+// marginal = pays back within the horizon; not viable = does not pay back.
+export const InvestmentVerdictService = {
+    STRONG_PAYBACK_YEARS: 5,
+
+    classify(scenario, horizonYears = 10) {
+        const payback = scenario?.discounted_payback_years;
+        if (!scenario || payback === null || payback === undefined ||
+            payback > horizonYears || scenario.npv <= 0) {
+            return { id: 'not-viable', label: 'Not viable' };
+        }
+        if (payback <= this.STRONG_PAYBACK_YEARS) {
+            return { id: 'strong', label: 'Strong investment' };
+        }
+        return { id: 'marginal', label: 'Marginal investment' };
+    }
+};
+
+// The Lean / Balanced / Future-proof bay options shown on the recommendation:
+// one charger fewer than the design, the design itself, and enough for the
+// Year 10 base-case need (or one charger more).
+export const SiteOptionsService = {
+    getOptions(scenarios, installedBays, baysPerCharger, year10Bays) {
+        const byBays = bays => scenarios.find(s => s.bays === bays) || null;
+        const step = Math.max(1, baysPerCharger || 1);
+        const futureBays = year10Bays > installedBays
+            ? Math.ceil(year10Bays / step) * step
+            : installedBays + step;
+        return [
+            { id: 'lean', name: 'Lean', bays: installedBays - step },
+            { id: 'balanced', name: 'Balanced', bays: installedBays },
+            { id: 'future', name: 'Future-proof', bays: futureBays }
+        ]
+            .map(option => ({ ...option, scenario: option.bays >= 1 ? byBays(option.bays) : null }))
+            .filter(option => option.scenario);
+    },
+
+    // First forecast year whose (rounded-up) bay need exceeds the given bay count, or null
+    yearOutgrown(forecastRows, bays) {
+        const row = forecastRows.find(r => Math.ceil(r.required_bays) > bays);
+        return row ? row.year : null;
+    }
+};

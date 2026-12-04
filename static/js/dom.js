@@ -90,3 +90,46 @@ export const siteSummaryPower = byId('site-summary-power');
 export const siteSummaryService = byId('site-summary-service');
 export const siteSummaryIrr = byId('site-summary-irr');
 export const siteSummaryNpv = byId('site-summary-npv');
+
+// Site appraisal screen
+export const appraisalForm = byId('appraisal-form');
+export const siteNameInput = byId('site-name');
+export const siteTypeOptions = byId('site-type-options');
+export const weekdaySessionsInput = byId('weekday-sessions');
+export const weekendSessionsInput = byId('weekend-sessions');
+export const budgetInput = byId('budget');
+export const advancedAssumptions = byId('advanced-assumptions');
+export const assumptionCostPerBayInput = byId('assumption-cost-per-bay');
+export const assumptionMarginInput = byId('assumption-margin');
+export const assumptionOpexInput = byId('assumption-opex');
+export const assumptionDiscountInput = byId('assumption-discount');
+export const assumptionChargerKwInput = byId('assumption-charger-kw');
+export const assumptionBaysPerChargerInput = byId('assumption-bays-per-charger');
+export const getRecommendationBtn = byId('get-recommendation-btn');
+export const appraisalError = byId('appraisal-error');
+
+// Recommendation screen
+export const recSiteName = byId('rec-site-name');
+export const recSiteSummary = byId('rec-site-summary');
+export const recStaleNotice = byId('rec-stale-notice');
+export const recProgress = byId('rec-progress');
+export const recProgressSteps = byId('rec-progress-steps');
+export const recError = byId('rec-error');
+export const recContent = byId('rec-content');
+export const recVerdict = byId('rec-verdict');
+export const recTitle = byId('rec-title');
+export const recHardware = byId('rec-hardware');
+export const recMetrics = byId('rec-metrics');
+export const recBudgetNote = byId('rec-budget-note');
+export const recNarrative = byId('rec-narrative');
+export const recAssumptions = byId('rec-assumptions');
+export const changeAssumptionsBtn = byId('change-assumptions-btn');
+export const recOptions = byId('rec-options');
+export const recOutlookTitle = byId('rec-outlook-title');
+export const recOutlookText = byId('rec-outlook-text');
+export const recOutlookChart = byId('rec-outlook-chart');
+export const demandCaseButtons = Array.from(document.querySelectorAll('[data-demand-case]'));
+export const printSummaryBtn = byId('print-summary-btn');
+
+// Detailed workings view
+export const detailedBackBtn = byId('detailed-back-btn');

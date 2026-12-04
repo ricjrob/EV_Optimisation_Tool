@@ -10,6 +10,25 @@ import { gbpFormatter, formatPaybackYears } from './format.js';
 import { SiteConfigurationStore } from './planning-services.js';
 
 export const BASE_FORECAST_SCENARIO = 'Steady Mandate (base case)';
+export const BASE_FORECAST_SCENARIO_ID = 'steady_mandate';
+
+// Plain-English names for the three forecast scenarios
+export const GROWTH_CASE_LABELS = {
+    'Government Policy Drift (downside)': 'Slow growth',
+    'Steady Mandate (base case)': 'Expected growth',
+    'Accelerated Adoption (upside)': 'Fast growth'
+};
+
+// Site appraisal settings: enough simulated days for a steady answer, and a fixed
+// seed so the same inputs always give the same recommendation.
+export const APPRAISAL_SIMULATION_RUNS = 10;
+export const APPRAISAL_SEED = 2024;
+export const MAX_APPRAISAL_SESSIONS = 8000;
+export const DEMAND_CASES = [
+    { id: 'low', label: '20% lower', factor: 0.8 },
+    { id: 'expected', label: 'As expected', factor: 1 },
+    { id: 'high', label: '20% higher', factor: 1.2 }
+];
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -17,8 +36,17 @@ export const HOURS = Array.from({ length: 24 }, (_, i) => i);
 export const PRESETS = {
     office: [0, 0, 0, 0, 0, 1, 3, 8, 13, 10, 11, 9, 7, 7, 8, 10, 7, 9, 5, 2, 1, 0, 0, 0],
     retail: [0, 0, 0, 0, 0, 0, 1, 2, 4, 7, 9, 11, 12, 12, 11, 12, 13, 12, 10, 7, 4, 2, 1, 0],
+    roadside: [2, 1, 1, 1, 1, 2, 4, 7, 8, 7, 6, 6, 7, 6, 6, 7, 8, 9, 8, 6, 5, 4, 3, 2],
     overnight: [10, 9, 8, 7, 6, 4, 3, 2, 2, 3, 4, 5, 5, 5, 5, 5, 5, 6, 7, 8, 9, 10, 11, 11]
 };
+
+// Site types offered on the appraisal screen; each picks an hourly arrival pattern
+export const SITE_TYPES = [
+    { id: 'retail', preset: 'retail', label: 'Retail park', hint: 'Busiest from late morning to early evening' },
+    { id: 'office', preset: 'office', label: 'Office / business park', hint: 'Morning arrivals, quiet evenings' },
+    { id: 'roadside', preset: 'roadside', label: 'Roadside / forecourt', hint: 'Steady all day, peaks at rush hour' },
+    { id: 'overnight', preset: 'overnight', label: 'Residential / overnight', hint: 'Evening arrivals, charging overnight' }
+];
 
 export const CURVE_PARAMETERS = [
     { key: 'battery_kwh_mean', label: 'Mean battery capacity (kWh)', value: 72, min: 1, step: 1, help: 'Average vehicle battery capacity used when sampling the fleet.' },
@@ -99,6 +127,16 @@ export const state = {
     investmentResult: null,
     selectedInvestmentBays: {},
     forecastResult: null,
+    // Charger configuration the last forecast was run with (its peak site loads depend on it)
+    forecastChargerConfig: null,
+    // True when the last investment run covered only some forecast scenarios
+    investmentResultPartial: false,
+    // Inputs of the last site appraisal ({ siteName, siteTypeId, weekday, weekend, budget, stale })
+    appraisal: null,
+    appraisalRunning: false,
+    demandCase: 'expected',
+    // Investment results at lower/higher demand: { base, low, high }, each { status, scenario, error }
+    sensitivity: null,
     recommendedBays: null,
     peakPowerNeeds: null,
     powerSimulationResult: null,

@@ -27,12 +27,17 @@ It is intended as a transparent baseline that can be extended with richer foreca
 
 ## Current Capabilities
 
+- Plain-English site appraisal for non-technical users: three questions (site
+  type, weekday and weekend sessions, optional budget) lead to a recommendation
+  with a Strong / Marginal / Not viable verdict, upfront cost, payback, 10-year
+  value, a demand what-if (±20%), Lean / Balanced / Future-proof options and a
+  10-year outlook; the full model stays available under "Detailed workings"
 - FastAPI API for running bay calculations
 - Static browser UI served by the backend
 - Interactive hourly distribution editor with sessions and proportion modes
 - Day tabs (Mon-Sun), linked or customized-by-day behavior
 - Copy-day and compare-day tools
-- Presets (9-to-5, Retail, Overnight)
+- Presets (9-to-5, Retail, Roadside, Overnight)
 - Drag-to-edit bars plus numeric hour-by-hour inputs
 - Unified four-step planning workflow: Demand & Capacity, Hardware & Power,
   Financial Evaluation, and Executive Summary
@@ -68,7 +73,7 @@ Important files and folders:
 - src/investment_result.py: investment scenario result container
 - src/forecast_scenarios.py: ten-year growth scenarios
 - static/index.html: frontend structure
-- static/js/: frontend ES modules (`main.js` is the entry point; one module per tab plus state, API client, charts and escaping helpers)
+- static/js/: frontend ES modules (`main.js` is the entry point; `appraisal.js` and `recommendation.js` for the site appraisal screens, `views.js` for screen switching, `detailed.js` plus one module per tab for the detailed workings, and state, API client, charts and escaping helpers)
 - static/style.css: frontend styling
 - test/: unit and API tests (`pytest`)
 - WEB_FRONTEND_README.md: frontend and API contract details

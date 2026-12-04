@@ -36,27 +36,25 @@ import { clearInvestmentError, renderInvestmentResult } from './investment.js';
 import { resetForecastView, runAutoForecastScenarios } from './forecast.js';
 import { PowerSizingService } from './planning-services.js';
 
-export async function handleCalculate() {
-    clearError();
-
-    // Validate inputs
+// Runs the demand calculation for the current editor profile; throws on invalid
+// input or API failure. autoForecast starts the dependent forecast/power/financial
+// chain in the background (the detailed view's behaviour); the site appraisal
+// runs those steps itself.
+export async function runCalculation({ autoForecast = true, seed = null } = {}) {
     const totalSessions = getEffectiveTotalSessions();
     if (isNaN(totalSessions) || totalSessions < 1) {
-        showError('Total sessions must be a positive number');
-        return;
+        throw new Error('Total sessions must be a positive number');
     }
 
     const hourlyDist = getActiveDayDistributionForApi();
     if (!hourlyDist) {
-        showError('Distribution cannot be all zeros');
-        return;
+        throw new Error('Distribution cannot be all zeros');
     }
 
     const simulationRuns = getEffectiveSimulationRuns();
     const curvePreset = getCurvePresetForApi();
     if (!curvePreset) {
-        showError('Every charging curve parameter must be a valid number');
-        return;
+        throw new Error('Every charging curve parameter must be a valid number');
     }
 
     const requestData = {
@@ -66,17 +64,27 @@ export async function handleCalculate() {
             hourly_editor: exportHourlyEditorPayload(),
             charge_curve_id: 'dc_fast',
             curve_preset: curvePreset,
-            simulation_runs: simulationRuns
+            simulation_runs: simulationRuns,
+            ...(seed === null ? {} : { seed })
         }
     };
     state.lastProfileConfig = requestData.profile;
 
+    const result = await postJson('/api/calculate', requestData, 'Calculation failed');
+    displayResults(result, { autoForecast });
+}
+
+export async function handleCalculate() {
+    clearError();
+    // Demand edited in the detailed view no longer matches the site appraisal inputs
+    if (state.appraisal) {
+        state.appraisal.stale = true;
+    }
+
     try {
         calculateBtn.disabled = true;
         calculateBtn.textContent = 'Calculating...';
-
-        const result = await postJson('/api/calculate', requestData, 'Calculation failed');
-        displayResults(result);
+        await runCalculation();
     } catch (error) {
         showError('Calculation error: ' + error.message);
     } finally {
@@ -85,7 +93,7 @@ export async function handleCalculate() {
     }
 }
 
-function displayResults(result) {
+function displayResults(result, { autoForecast = true } = {}) {
     const dayOrder = Array.isArray(result.day_order) && result.day_order.length > 0
         ? result.day_order
         : [result.active_day || state.activeDay || 'Mon'];
@@ -140,6 +148,8 @@ function displayResults(result) {
 
     // New demand profile invalidates any previous investment analysis
     state.investmentResult = null;
+    state.investmentResultPartial = false;
+    state.sensitivity = null;
     investmentSummary.classList.add('hidden');
     investmentResults.classList.add('hidden');
     investmentResults.replaceChildren();
@@ -167,7 +177,19 @@ function displayResults(result) {
     // Automatically run the 10-year forecast using the just-calculated peak bays
     // as the installed bay count, so the outlook appears in the Bays Needed tab.
     forecastBayCountInput.value = String(siteConfiguration.value.installedBays);
-    runAutoForecastScenarios();
+    if (autoForecast) {
+        runAutoForecastScenarios();
+    }
+}
+
+// Redraws the hourly results (charts are sized to their container, so they are
+// redrawn when the detailed view becomes visible).
+export function refreshBayResults() {
+    if (!state.resultSet) {
+        return;
+    }
+    renderResultsDayPicker();
+    renderSelectedDayResults();
 }
 
 function renderResultsDayPicker() {

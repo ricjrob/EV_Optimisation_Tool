@@ -33,6 +33,7 @@ from .services import (
     normalize_distribution,
     resolve_forecast_scenarios,
     resolve_profile_distributions,
+    weekly_day_weights,
 )
 
 router = APIRouter()
@@ -40,6 +41,7 @@ router = APIRouter()
 PRESET_SESSIONS = {
     "office": [0, 0, 0, 0, 0, 1, 3, 8, 13, 10, 11, 9, 7, 7, 8, 10, 7, 9, 5, 2, 1, 0, 0, 0],
     "retail": [0, 0, 0, 0, 0, 0, 1, 2, 4, 7, 9, 11, 12, 12, 11, 12, 13, 12, 10, 7, 4, 2, 1, 0],
+    "roadside": [2, 1, 1, 1, 1, 2, 4, 7, 8, 7, 6, 6, 7, 6, 6, 7, 8, 9, 8, 6, 5, 4, 3, 2],
     "overnight": [10, 9, 8, 7, 6, 4, 3, 2, 2, 3, 4, 5, 5, 5, 5, 5, 5, 6, 7, 8, 9, 10, 11, 11],
 }  # fmt: skip
 
@@ -173,10 +175,32 @@ def investment_analysis(request: InvestmentRequest):
     profile_config = request.profile
     active_day, day_inputs, _ = resolve_profile_distributions(profile_config)
     simulation_runs = profile_config.simulation_runs
-    total_sessions, hourly_dist = day_inputs[active_day]
-
     inv = request.investment
+
+    weighted_profiles = None
+    if inv.whole_week:
+        week = weekly_day_weights(day_inputs)
+        weighted_profiles = [
+            (DayProfile(dist, sessions), weight) for sessions, dist, weight in week
+        ]
+        # The busiest day drives the default bay range; sessions are the
+        # weighted average day.
+        total_sessions, hourly_dist, _ = max(week, key=lambda item: item[0])
+        reported_day = "Week"
+        reported_sessions: float = round(
+            sum(sessions * weight for sessions, _, weight in week), 1
+        )
+    else:
+        total_sessions, hourly_dist = day_inputs[active_day]
+        reported_day = active_day
+        reported_sessions = total_sessions
+
     scenarios = resolve_forecast_scenarios(request.scenario_configs)
+    if request.scenario_ids is not None:
+        scenarios = {
+            scenario_id: scenarios[scenario_id]
+            for scenario_id in dict.fromkeys(request.scenario_ids)
+        }
     bay_calculator = make_calculator(profile_config)
     calculator = InvestmentCalculator(
         cost_per_bay=inv.cost_per_bay,
@@ -207,11 +231,12 @@ def investment_analysis(request: InvestmentRequest):
         calculator,
         list(range(bay_min, bay_max + 1, inv.bay_step)),
         scenarios,
+        weighted_profiles,
     )
 
     return {
-        "day": active_day,
-        "total_sessions": total_sessions,
+        "day": reported_day,
+        "total_sessions": reported_sessions,
         "simulation_runs": forecast_simulation_runs,
         "inputs": {
             "cost_per_bay": calculator.cost_per_bay,

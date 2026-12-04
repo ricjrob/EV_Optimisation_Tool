@@ -231,6 +231,16 @@ class ValidationTests(unittest.TestCase):
             "scenarios",
         )
 
+    def test_unknown_investment_scenario_id(self):
+        self.assert_rejected(
+            "/api/investment",
+            {
+                "profile": profile(),
+                "investment": investment(),
+                "scenario_ids": ["not_a_scenario"],
+            },
+        )
+
     def test_forecast_requires_positive_bay_count(self):
         self.assert_rejected(
             "/api/forecast-scenarios", {"profile": profile(), "bay_count": 0}
@@ -287,6 +297,66 @@ class OtherEndpointTests(unittest.TestCase):
         self.assertEqual(len(body["scenario_groups"]), 3)
         for group in body["scenario_groups"]:
             self.assertEqual([s["bays"] for s in group["scenarios"]], [2, 3])
+
+    def test_investment_scenario_subset(self):
+        response = client.post(
+            "/api/investment",
+            json={
+                "profile": profile(simulation_runs=1),
+                "investment": investment(bay_min=2, bay_max=2),
+                "scenario_ids": ["steady_mandate"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        groups = response.json()["scenario_groups"]
+        self.assertEqual(
+            [g["scenario_name"] for g in groups], ["Steady Mandate (base case)"]
+        )
+
+    def test_seeded_scenario_results_do_not_depend_on_subset(self):
+        def steady_mandate(scenario_ids):
+            payload = {
+                "profile": profile(simulation_runs=1),
+                "investment": investment(bay_min=2, bay_max=3),
+            }
+            if scenario_ids is not None:
+                payload["scenario_ids"] = scenario_ids
+            body = client.post("/api/investment", json=payload).json()
+            return next(
+                g
+                for g in body["scenario_groups"]
+                if g["scenario_name"] == "Steady Mandate (base case)"
+            )
+
+        self.assertEqual(steady_mandate(None), steady_mandate(["steady_mandate"]))
+
+    def test_investment_whole_week_blends_weekday_and_weekend(self):
+        weekday = [1.0] * 24
+        weekend = [3.0] * 24
+        days = {day: weekday for day in ("Mon", "Tue", "Wed", "Thu", "Fri")}
+        days.update({"Sat": weekend, "Sun": weekend})
+        week_profile = profile(
+            hourly_editor={
+                "mode": "sessions",
+                "linked": False,
+                "active_day": "Mon",
+                "days": days,
+            },
+            simulation_runs=1,
+        )
+        response = client.post(
+            "/api/investment",
+            json={
+                "profile": week_profile,
+                "investment": investment(bay_min=2, bay_max=2, whole_week=True),
+                "scenario_ids": ["steady_mandate"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["day"], "Week")
+        # (5 x 24 + 2 x 72) / 7 sessions on an average day
+        self.assertAlmostEqual(body["total_sessions"], 37.7)
 
     def test_forecast_scenarios(self):
         response = client.post(

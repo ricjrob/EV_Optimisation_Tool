@@ -10,6 +10,10 @@ MAX_BAYS = 1000
 Day = Literal["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 DAY_ORDER: tuple[Day, ...] = get_args(Day)
 
+ScenarioId = Literal[
+    "government_policy_drift", "steady_mandate", "accelerated_adoption"
+]
+
 HourlyValues = Annotated[
     list[Annotated[float, Field(ge=0)]], Field(min_length=24, max_length=24)
 ]
@@ -80,6 +84,9 @@ class InvestmentConfig(BaseModel):
     bay_min: int | None = Field(default=None, ge=1, le=MAX_BAYS)
     bay_max: int | None = Field(default=None, ge=1, le=MAX_BAYS)
     bay_step: int = Field(default=1, ge=1)
+    # Blend every day in the profile (weighted by how often each distinct day
+    # occurs) instead of analysing only the active day.
+    whole_week: bool = False
 
     @model_validator(mode="after")
     def _bay_range(self):
@@ -113,6 +120,8 @@ class InvestmentRequest(BaseModel):
     profile: ProfileConfig
     investment: InvestmentConfig
     scenario_configs: dict[str, ForecastScenarioConfig] | None = None
+    # Optional subset of forecast scenarios to evaluate (default: all three).
+    scenario_ids: list[ScenarioId] | None = Field(default=None, min_length=1)
 
 
 class ForecastRequest(BaseModel):

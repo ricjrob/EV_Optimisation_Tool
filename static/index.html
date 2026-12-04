@@ -4,16 +4,289 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EV Charging Bay Calculator</title>
-    <link rel="stylesheet" href="/static/style.css?v=12">
+    <title>EV Site Appraisal</title>
+    <link rel="stylesheet" href="/static/style.css?v=13">
 </head>
 
 <body>
+    <header class="app-header">
+        <div class="app-header-inner">
+            <div class="app-brand">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M13 2 4 14h7l-1 8 9-12h-7z"></path>
+                </svg>
+                <span>EV Site Appraisal</span>
+            </div>
+            <nav class="app-nav" aria-label="Main">
+                <button type="button" class="app-nav-link" data-nav-view="appraisal" aria-current="page">New appraisal</button>
+                <button type="button" class="app-nav-link" data-nav-view="recommendation">Recommendation</button>
+                <button type="button" class="app-nav-link" data-nav-view="detailed">Detailed workings</button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Screen 1: site appraisal -->
+    <main id="view-appraisal" class="app-view">
+        <div class="appraisal-layout">
+            <div class="appraisal-primary">
+                <p class="eyebrow">Step 1 of 2 · About the site</p>
+                <h1 class="page-title" tabindex="-1">Is EV charging a good investment for this site?</h1>
+                <p class="page-lead">Answer three questions. We’ll recommend how many charging bays to install, what it
+                    will cost and how quickly it pays back.</p>
+
+                <form id="appraisal-form" class="app-card appraisal-form" novalidate>
+                    <div class="question">
+                        <label for="site-name" class="question-label">1. Site name <span class="optional">(optional)</span></label>
+                        <input id="site-name" type="text" class="text-input site-name-input" maxlength="80"
+                            placeholder="e.g. Riverside Retail Park" autocomplete="off">
+                    </div>
+
+                    <fieldset class="question">
+                        <legend class="question-label">2. What kind of site is it?</legend>
+                        <p class="question-hint">This sets when drivers are likely to arrive during the day.</p>
+                        <div id="site-type-options" class="site-type-grid"></div>
+                    </fieldset>
+
+                    <fieldset class="question">
+                        <legend class="question-label">3. How many charging sessions do you expect per day?</legend>
+                        <p class="question-hint">Your best estimate is fine. On the next screen you can see what happens
+                            if demand is higher or lower.</p>
+                        <div class="session-inputs">
+                            <div class="input-field">
+                                <label for="weekday-sessions">Weekday (Mon–Fri)</label>
+                                <div class="input-affix">
+                                    <input id="weekday-sessions" type="text" inputmode="numeric" placeholder="e.g. 80"
+                                        aria-describedby="weekday-sessions-error" autocomplete="off">
+                                    <span class="input-suffix">sessions / day</span>
+                                </div>
+                                <p id="weekday-sessions-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="weekend-sessions">Weekend (Sat–Sun)</label>
+                                <div class="input-affix">
+                                    <input id="weekend-sessions" type="text" inputmode="numeric"
+                                        placeholder="Same as weekday"
+                                        aria-describedby="weekend-sessions-hint weekend-sessions-error" autocomplete="off">
+                                    <span class="input-suffix">sessions / day</span>
+                                </div>
+                                <p id="weekend-sessions-hint" class="input-hint">Leave blank if it’s the same as weekdays.</p>
+                                <p id="weekend-sessions-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="budget">Budget cap <span class="optional">(optional)</span></label>
+                                <div class="input-affix">
+                                    <span class="input-prefix">£</span>
+                                    <input id="budget" type="text" inputmode="decimal" placeholder="e.g. 500,000"
+                                        aria-describedby="budget-error" autocomplete="off">
+                                </div>
+                                <p id="budget-error" class="field-error"></p>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <details id="advanced-assumptions" class="advanced-assumptions">
+                        <summary>
+                            <span class="advanced-title">Advanced assumptions</span>
+                            <span class="advanced-description">Costs, profit per kWh and charger size. Typical values are
+                                already filled in.</span>
+                        </summary>
+                        <div class="assumption-grid">
+                            <div class="input-field">
+                                <label for="assumption-cost-per-bay">Cost per bay, installed</label>
+                                <div class="input-affix">
+                                    <span class="input-prefix">£</span>
+                                    <input id="assumption-cost-per-bay" type="text" inputmode="decimal"
+                                        aria-describedby="assumption-cost-per-bay-error" autocomplete="off">
+                                </div>
+                                <p id="assumption-cost-per-bay-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="assumption-margin">Profit per kWh sold</label>
+                                <div class="input-affix">
+                                    <span class="input-prefix">£</span>
+                                    <input id="assumption-margin" type="text" inputmode="decimal"
+                                        aria-describedby="assumption-margin-error" autocomplete="off">
+                                </div>
+                                <p id="assumption-margin-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="assumption-opex">Running cost per bay, per year</label>
+                                <div class="input-affix">
+                                    <span class="input-prefix">£</span>
+                                    <input id="assumption-opex" type="text" inputmode="decimal"
+                                        aria-describedby="assumption-opex-error" autocomplete="off">
+                                </div>
+                                <p id="assumption-opex-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="assumption-discount">Cost of money</label>
+                                <div class="input-affix">
+                                    <input id="assumption-discount" type="text" inputmode="decimal"
+                                        aria-describedby="assumption-discount-hint assumption-discount-error"
+                                        autocomplete="off">
+                                    <span class="input-suffix">% a year</span>
+                                </div>
+                                <p id="assumption-discount-hint" class="input-hint">The return you could earn elsewhere
+                                    (discount rate).</p>
+                                <p id="assumption-discount-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="assumption-charger-kw">Charger power</label>
+                                <div class="input-affix">
+                                    <input id="assumption-charger-kw" type="text" inputmode="numeric"
+                                        aria-describedby="assumption-charger-kw-error" autocomplete="off">
+                                    <span class="input-suffix">kW</span>
+                                </div>
+                                <p id="assumption-charger-kw-error" class="field-error"></p>
+                            </div>
+                            <div class="input-field">
+                                <label for="assumption-bays-per-charger">Bays per charger</label>
+                                <div class="input-affix">
+                                    <input id="assumption-bays-per-charger" type="text" inputmode="numeric"
+                                        aria-describedby="assumption-bays-per-charger-error" autocomplete="off">
+                                </div>
+                                <p id="assumption-bays-per-charger-error" class="field-error"></p>
+                            </div>
+                        </div>
+                        <p class="question-hint advanced-more">Vehicle charging behaviour and the growth outlook can be
+                            changed in the <button type="button" class="link-button" data-go-view="detailed">detailed
+                                workings</button>.</p>
+                    </details>
+
+                    <div class="form-actions">
+                        <button type="submit" id="get-recommendation-btn" class="primary-button">
+                            Get recommendation
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+                                focusable="false">
+                                <path d="M5 12h14M13 6l6 6-6 6"></path>
+                            </svg>
+                        </button>
+                        <span class="question-hint">Takes about 30 seconds</span>
+                    </div>
+                    <p id="appraisal-error" class="error-message" role="alert"></p>
+                </form>
+            </div>
+
+            <aside class="appraisal-aside">
+                <section class="app-card aside-card">
+                    <h2>What you’ll get</h2>
+                    <ol class="benefit-list">
+                        <li><span class="benefit-number" aria-hidden="true">1</span><span><strong>A clear
+                                    verdict.</strong> Strong, marginal or not viable.</span></li>
+                        <li><span class="benefit-number" aria-hidden="true">2</span><span><strong>How many bays to
+                                    build.</strong> Upfront cost, payback time and 10-year value.</span></li>
+                        <li><span class="benefit-number" aria-hidden="true">3</span><span><strong>Three options side by
+                                    side.</strong> Lean, balanced and future-proof.</span></li>
+                        <li><span class="benefit-number" aria-hidden="true">4</span><span><strong>A printable
+                                    summary</strong> to share with your investment committee.</span></li>
+                    </ol>
+                </section>
+                <section class="aside-tip">
+                    <h2>Not sure about session numbers?</h2>
+                    <p>Use a figure from your site survey or operator partner. You can test higher and lower demand on
+                        the results screen.</p>
+                </section>
+            </aside>
+        </div>
+    </main>
+
+    <!-- Screen 2: recommendation -->
+    <main id="view-recommendation" class="app-view hidden">
+        <div class="rec-layout">
+            <div class="rec-heading">
+                <div>
+                    <button type="button" class="link-button back-link" data-go-view="appraisal">← Edit site
+                        details</button>
+                    <h1 id="rec-site-name" class="page-title" tabindex="-1">Your site</h1>
+                    <p id="rec-site-summary" class="page-lead"></p>
+                </div>
+                <button type="button" id="print-summary-btn" class="secondary-button">Print or save as PDF</button>
+            </div>
+
+            <p id="rec-stale-notice" class="notice hidden">You changed the demand in the detailed workings, so this
+                recommendation may be out of date. <button type="button" class="link-button"
+                    data-go-view="appraisal">Run a new appraisal</button> to update it.</p>
+
+            <section id="rec-progress" class="app-card rec-progress hidden" aria-live="polite">
+                <h2>Working out your recommendation…</h2>
+                <ol id="rec-progress-steps" class="progress-steps"></ol>
+            </section>
+
+            <p id="rec-error" class="error-message" role="alert"></p>
+
+            <div id="rec-content" class="rec-content hidden">
+                <section class="app-card rec-card" aria-labelledby="rec-title">
+                    <div class="rec-card-top">
+                        <div class="rec-card-headline">
+                            <span id="rec-verdict" class="verdict"></span>
+                            <h2 id="rec-title"></h2>
+                            <p id="rec-hardware" class="rec-hardware"></p>
+                        </div>
+                        <div class="demand-what-if">
+                            <span id="demand-toggle-label" class="demand-label">What if demand is different?</span>
+                            <div class="demand-toggle" role="group" aria-labelledby="demand-toggle-label">
+                                <button type="button" data-demand-case="low" aria-pressed="false">20% lower</button>
+                                <button type="button" data-demand-case="expected" aria-pressed="true" class="active">As
+                                    expected</button>
+                                <button type="button" data-demand-case="high" aria-pressed="false">20% higher</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="rec-metrics" class="rec-metrics" aria-live="polite"></div>
+                    <div class="rec-card-footer">
+                        <p id="rec-budget-note" class="budget-note hidden"></p>
+                        <p id="rec-narrative" class="rec-narrative" aria-live="polite"></p>
+                        <p class="rec-assumptions"><span id="rec-assumptions"></span> <button type="button"
+                                id="change-assumptions-btn" class="link-button">Change assumptions</button></p>
+                    </div>
+                </section>
+
+                <section class="rec-section" aria-labelledby="options-title">
+                    <h2 id="options-title">Compare your options</h2>
+                    <p class="section-lead">Build less and spend less now, or build more to keep up with growth. Figures
+                        assume demand as expected.</p>
+                    <div id="rec-options" class="options-grid"></div>
+                </section>
+
+                <section class="app-card rec-outlook" aria-labelledby="rec-outlook-title">
+                    <div class="rec-outlook-text">
+                        <h2 id="rec-outlook-title"></h2>
+                        <p id="rec-outlook-text"></p>
+                        <ul class="outlook-legend">
+                            <li><span class="legend-line legend-expected" aria-hidden="true"></span>Expected growth</li>
+                            <li><span class="legend-line legend-fast" aria-hidden="true"></span>Fast growth</li>
+                            <li><span class="legend-line legend-slow" aria-hidden="true"></span>Slow growth</li>
+                            <li><span class="legend-installed" aria-hidden="true"></span>Bays you install</li>
+                        </ul>
+                    </div>
+                    <figure id="rec-outlook-chart" class="rec-outlook-chart"></figure>
+                </section>
+
+                <section class="rec-next">
+                    <p>Want to check the detail behind these figures, such as demand by hour or the year-by-year cash
+                        flow?</p>
+                    <div class="rec-next-actions">
+                        <button type="button" class="inverse-button" data-go-view="detailed">See detailed workings</button>
+                        <button type="button" class="inverse-outline-button" data-go-view="appraisal">Start a new
+                            appraisal</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!-- Screen 3: detailed workings (the full model) -->
+    <div id="view-detailed" class="detailed-view hidden">
     <div class="container">
-        <header>
-            <h1>⚡ EV Charging Bay Calculator</h1>
-            <p class="subtitle">Plan demand, infrastructure, power, and investment for your EV charging site</p>
-        </header>
+        <div class="detailed-header">
+            <button type="button" id="detailed-back-btn" class="detailed-back hidden"
+                data-go-view="recommendation">← Back to recommendation</button>
+            <h1 tabindex="-1">Detailed workings</h1>
+            <p class="subtitle">The full model behind the recommendation: demand by hour, hardware and power, financial
+                scenarios and the executive summary. Changes here also update the recommendation.</p>
+        </div>
 
         <aside id="site-summary-bar" class="site-summary-bar" aria-label="Current site configuration">
             <div class="site-summary-title">Site Configuration</div>
@@ -77,7 +350,7 @@
 
                             <div id="simulation-runs-group" class="form-group">
                                 <label for="simulation-runs">Simulation runs:</label>
-                                <input type="number" id="simulation-runs" min="1" max="1000" step="1" value="1"
+                                <input type="number" id="simulation-runs" min="1" max="1000" step="1" value="10"
                                     placeholder="e.g., 100">
                                 <small>Simulated days (up to 1,000). More runs provide a steadier estimate.</small>
                             </div>
@@ -117,6 +390,7 @@
                                 <div class="preset-row">
                                     <button type="button" class="chip-btn" data-preset="office">9-to-5</button>
                                     <button type="button" class="chip-btn" data-preset="retail">Retail</button>
+                                    <button type="button" class="chip-btn" data-preset="roadside">Roadside</button>
                                     <button type="button" class="chip-btn" data-preset="overnight">Overnight</button>
                                     <button type="button" id="reset-distribution" class="chip-btn">Reset</button>
                                     <button type="button" id="normalize-btn" class="chip-btn primary hidden">Normalize
@@ -259,7 +533,7 @@
                             <div class="investment-inputs">
                                 <div class="form-group">
                                     <label for="inv-cost-per-bay">Cost per Bay (£):</label>
-                                    <input type="number" id="inv-cost-per-bay" min="1" step="1000" value="70000">
+                                    <input type="number" id="inv-cost-per-bay" min="1" step="1000" value="120000">
                                 </div>
                                 <div class="form-group">
                                     <label for="inv-margin-kwh">Gross Margin per kWh (£):</label>
@@ -404,8 +678,9 @@
             <p>EV Charging Infrastructure Demand Model</p>
         </footer>
     </div>
+    </div>
 
-    <script type="module" src="/static/js/main.js?v=26"></script>
+    <script type="module" src="/static/js/main.js?v=27"></script>
 </body>
 
 </html>

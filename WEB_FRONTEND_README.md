@@ -35,7 +35,36 @@ uvicorn app:app --reload
 
 ## Frontend Features
 
-The hourly distribution editor now supports:
+The app opens on a **site appraisal** screen written for non-technical users
+(for example a real estate manager assessing a site). It asks three questions:
+site name, site type (Retail park, Office / business park, Roadside / forecourt,
+Residential / overnight, each setting an hourly arrival pattern) and expected
+sessions per day for weekdays and weekends, plus an optional budget cap. An
+"Advanced assumptions" section holds cost per bay (default £120,000), profit per
+kWh, running cost per bay, cost of money, charger power and bays per charger.
+
+**Get recommendation** runs, in order: the demand calculation, the 10-year
+forecast, the power simulation and the base-case investment analysis (10
+simulated days, fixed seed, so the same inputs give the same answer; about 25
+seconds). The **recommendation** screen then shows:
+
+- A verdict: Strong (discounted payback within 5 years and positive 10-year
+  NPV), Marginal (pays back within 10 years) or Not viable.
+- Bays and chargers to install, peak site load, upfront cost, payback, 10-year
+  value (NPV) and drivers who find a free bay, with a plain-English summary.
+- A demand what-if toggle (20% lower / as expected / 20% higher) that re-runs
+  the base-case investment for the recommended bays.
+- Lean / Balanced / Future-proof options (one charger fewer, the design, and the
+  Year 10 base-case need).
+- A 10-year outlook chart of bays needed under slow, expected and fast growth.
+- A print view for saving the summary as PDF.
+
+**Detailed workings** contains the original full model described below. Opening
+it completes the analyses the appraisal skipped (all three investment scenarios,
+and the forecast's peak site loads for the final hardware). Changes made there
+update the recommendation; recalculating demand there marks it out of date.
+
+The hourly distribution editor (in Detailed workings) supports:
 
 - Sessions and Proportion (%) modes
 - Day tabs (Mon-Sun)
@@ -43,7 +72,7 @@ The hourly distribution editor now supports:
 - Unlinked mode (customized by day)
 - Copy day to day
 - Compare overlay between days
-- Presets: 9-to-5, Retail, Overnight
+- Presets: 9-to-5, Retail, Roadside, Overnight
 - Drag bars and numeric hour-by-hour editing
 - Normalize to 100% in proportion mode
 
@@ -59,7 +88,8 @@ The results panel has three tabs:
 - Investment Summary: per-bay-count financial analysis (IRR, discounted payback,
   lost sessions) driven by cost per bay, gross margin per kWh, discount rate
   (default 8%), and opex per bay inputs. Runs on demand via its own button and
-  analyses the day selected in the results day picker.
+  analyses the whole week (weekdays and weekends weighted by how often they
+  occur).
 
 The Executive Summary reports Year 1 and Year 10 base-case peak site load using
 the same charger power simulation. The Year 10 simulation uses the forecast's
@@ -235,15 +265,26 @@ Request format:
     "opex_per_bay": 2000,
     "horizon_years": 10,
     "bay_min": 3,
-    "bay_max": 8
-  }
+    "bay_max": 8,
+    "bay_step": 1,
+    "whole_week": false
+  },
+  "scenario_ids": ["steady_mandate"]
 }
 ```
 
 Notes:
 
-- Only the profile's active_day is analysed; the frontend sets active_day to the
-  day selected in the results day picker.
+- By default only the profile's active_day is analysed. With
+  `investment.whole_week: true` every day in `hourly_editor` is analysed and the
+  results are blended into an average day, weighted by how often each distinct
+  day occurs (identical days are simulated once); the response then reports
+  `"day": "Week"` and the weighted average `total_sessions`. The frontend always
+  sends `whole_week: true`.
+- `scenario_ids` (optional) limits which forecast scenarios are evaluated:
+  any of `government_policy_drift`, `steady_mandate`, `accelerated_adoption`.
+  Every scenario starts from the same random state, so with a `seed` a
+  scenario's results are the same whichever others are requested.
 - bay_min/bay_max are optional; when omitted the backend estimates a range
   around a rough peak-bay estimate. The frontend defaults the range to
   floor(peak CI low) - 1 through ceil(peak CI high) + 2.

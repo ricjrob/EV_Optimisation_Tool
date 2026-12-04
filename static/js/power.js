@@ -82,63 +82,50 @@ function handleHardwareDesignChange(event) {
 
 export async function handlePowerSimulation() {
     clearPowerSimError();
-
-    if (!state.lastProfileConfig) {
-        showPowerSimError('Please click "Calculate" first to generate the site demand profile');
-        return;
-    }
-
-    const hardware = updateHardwareConfiguration();
-    if (!hardware) {
-        showPowerSimError('Number of chargers, bays per charger, and charger power must be valid positive numbers.');
-        return;
-    }
-    const { chargerCount: numChargers, chargerPowerKw: maxKw, baysPerCharger } = hardware;
-    siteConfiguration.update(hardware);
-
-    if (isNaN(numChargers) || numChargers < 1) {
-        showPowerSimError('Number of chargers must be at least 1');
-        return;
-    }
-    if (isNaN(maxKw) || maxKw <= 0) {
-        showPowerSimError('Max kW output per charger must be a positive number');
-        return;
-    }
-    if (isNaN(baysPerCharger) || baysPerCharger < 1) {
-        showPowerSimError('Bays per charger must be at least 1');
-        return;
-    }
-
-    const requestData = {
-        profile: buildSelectedDayProfile(),
-        charger_config: {
-            num_chargers: numChargers,
-            max_kw_per_charger: maxKw,
-            bays_per_charger: baysPerCharger
-        }
-    };
-
     try {
         runPowerSimBtn.disabled = true;
         runPowerSimBtn.textContent = 'Simulating...';
-
-        const result = await postJson('/api/power-simulation', requestData, 'Power simulation failed');
-        state.peakPowerNeeds = result.peak_power_needs;
-        state.powerSimulationResult = result.charger_simulation;
-        siteConfiguration.update({
-            peakPowerKw: result.charger_simulation.peak_power_kw,
-            gridRequirementKw: result.charger_simulation.peak_power_kw,
-            dailyEnergyKwh: result.charger_simulation.total_energy_kwh
-        });
-
-        renderPowerNeeds(result.peak_power_needs);
-        renderPowerSimulationResult(result.charger_simulation);
+        await requestPowerSimulation();
     } catch (error) {
         showPowerSimError('Power simulation error: ' + error.message);
     } finally {
         runPowerSimBtn.disabled = false;
         runPowerSimBtn.textContent = 'Refresh Power & Charger Simulation';
     }
+}
+
+// Simulates the current charger design against the selected day; throws on failure.
+export async function requestPowerSimulation() {
+    if (!state.lastProfileConfig) {
+        throw new Error('Please click "Calculate" first to generate the site demand profile');
+    }
+
+    const hardware = updateHardwareConfiguration();
+    if (!hardware) {
+        throw new Error('Number of chargers, bays per charger, and charger power must be valid positive numbers.');
+    }
+    siteConfiguration.update(hardware);
+
+    const requestData = {
+        profile: buildSelectedDayProfile(),
+        charger_config: {
+            num_chargers: hardware.chargerCount,
+            max_kw_per_charger: hardware.chargerPowerKw,
+            bays_per_charger: hardware.baysPerCharger
+        }
+    };
+
+    const result = await postJson('/api/power-simulation', requestData, 'Power simulation failed');
+    state.peakPowerNeeds = result.peak_power_needs;
+    state.powerSimulationResult = result.charger_simulation;
+    siteConfiguration.update({
+        peakPowerKw: result.charger_simulation.peak_power_kw,
+        gridRequirementKw: result.charger_simulation.peak_power_kw,
+        dailyEnergyKwh: result.charger_simulation.total_energy_kwh
+    });
+
+    renderPowerNeeds(result.peak_power_needs);
+    renderPowerSimulationResult(result.charger_simulation);
 }
 
 export function renderPowerNeeds(needs) {

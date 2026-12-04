@@ -9,9 +9,17 @@ full API request/response contract).
 An MVP EV charging site planning tool. A FastAPI backend runs Monte Carlo
 simulations that size DC charging bays to **peak concurrency**, then derives power
 (charger/grid) requirements, investment returns (IRR, NPV, payback) and 10-year
-demand forecasts. A no-build static frontend (vanilla ES modules) drives a
-four-step workflow: Demand & Capacity → Hardware & Power → Financial Evaluation →
-Executive Summary.
+demand forecasts. A no-build static frontend (vanilla ES modules) has three screens:
+
+1. **Site appraisal** — the landing screen, written for a non-technical real estate
+   manager: site type, weekday/weekend sessions, optional budget and assumptions.
+2. **Recommendation** — verdict, headline figures, demand what-if, Lean / Balanced /
+   Future-proof options and a 10-year outlook, all in plain English.
+3. **Detailed workings** — the original four-step model (Demand & Capacity →
+   Hardware & Power → Financial Evaluation → Executive Summary).
+
+Keep user-facing copy on the first two screens free of jargon (no "NPV", "IRR",
+"service level", scenario code names); the detailed view may use technical terms.
 
 ## Commands
 
@@ -63,12 +71,25 @@ static/ (ES modules)  --fetch JSON-->  api/routes.py  -->  api/services.py  --> 
   curve overrides and feeds them into the existing calculators unchanged.
 - `*_result.py` — result containers with `to_dict()` for JSON responses.
 
-Frontend (`static/js/`, entry `main.js`): one module per tab (`bays.js`, `power.js`,
+Frontend (`static/js/`, entry `main.js`): `views.js` (screen switching),
+`appraisal.js` (form, validation, and the sequential appraisal run),
+`recommendation.js` (recommendation screen, demand what-if, outlook SVG chart),
+`detailed.js` (completes skipped analyses when the detailed view opens); one module
+per tab of the detailed view (`bays.js`, `power.js`,
 `investment.js`, `forecast.js`, `executive.js`), `distribution.js` (hourly editor),
 `state.js` (constants, defaults, shared `siteConfiguration` store),
 `planning-services.js` (pub/sub store + derived metrics), `bus.js` (named actions so
 tabs can trigger each other without circular imports), `api.js` (fetch helpers that
 surface `detail` as the error message), `charts.js`, `dom.js`, `format.js`.
+
+Each analysis module exposes a `request*`/`run*` function that throws (used by the
+appraisal, awaited step by step) and a `handle*` wrapper that shows errors in its
+tab (used by the detailed view's buttons and debounced background chain). The
+appraisal runs only the base-case investment (`scenario_ids`) for speed; the result
+is marked `state.investmentResultPartial` and the detailed view completes it.
+The investment analysis always uses `whole_week: true` so weekday and weekend
+demand both feed annual figures. Default assumptions (cost per bay £120,000 etc.)
+live in the detailed view's inputs in `index.html`; the appraisal form copies them.
 
 ## Rules and conventions
 
@@ -87,6 +108,9 @@ surface `detail` as the error message), `charts.js`, `dom.js`, `format.js`.
   vs `CURVE_PARAMETERS` in `state.js`), and forecast scenario defaults
   (`forecast_scenarios.py` vs `FORECAST_SCENARIOS` in `state.js`).
 - **Only `dc_fast`** is a supported charge curve.
+- **Verdict rule** (`InvestmentVerdictService` in `planning-services.js`): Strong =
+  discounted payback ≤ 5 years and NPV > 0; Marginal = pays back within 10 years;
+  Not viable otherwise.
 - When changing an API request/response shape, update `WEB_FRONTEND_README.md`
   (and `README.md` if user-facing) and the API tests in `test/test_api.py`.
 - Python: snake_case modules, PascalCase classes, line length 88, ruff rules
