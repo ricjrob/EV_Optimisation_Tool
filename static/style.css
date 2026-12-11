@@ -3059,6 +3059,219 @@ body {
     gap: 10px;
 }
 
+/* Saving appraisals */
+.rec-heading-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.save-status {
+    color: var(--app-accent-dark);
+    font-weight: 600;
+}
+
+.save-status:empty {
+    display: none;
+}
+
+.save-dialog {
+    width: min(460px, calc(100vw - 32px));
+    margin: auto;
+    padding: 28px;
+    border: 0;
+    border-radius: 14px;
+    color: var(--app-ink);
+    font-family: var(--app-font);
+    box-shadow: 0 24px 60px rgba(22, 33, 28, 0.28);
+}
+
+.save-dialog::backdrop {
+    background: rgba(22, 33, 28, 0.45);
+}
+
+.save-dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.save-dialog h2 {
+    font-size: 1.3rem;
+}
+
+.dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* Screen 3: saved sites and comparison */
+.saved-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 28px 32px;
+}
+
+.saved-empty h2,
+.saved-toolbar h2 {
+    font-size: 1.3rem;
+}
+
+.saved-list,
+.comparison {
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.saved-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.saved-toolbar h2:focus {
+    outline: none;
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+.saved-table,
+.comparison-table {
+    width: 100%;
+    border: 0;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.saved-table th,
+.saved-table td,
+.comparison-table th,
+.comparison-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--app-line);
+    background: transparent;
+    color: var(--app-ink);
+    font-size: 0.95rem;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: 0;
+    vertical-align: top;
+}
+
+.saved-table tbody tr:last-child > *,
+.comparison-table tbody tr:last-child > * {
+    border-bottom: none;
+}
+
+.saved-table thead th {
+    color: var(--app-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.saved-table thead tr,
+.comparison-table thead tr {
+    background: transparent;
+    border-bottom: 0;
+}
+
+.saved-table tbody tr:hover,
+.comparison-table tbody tr:hover,
+.saved-table tr:hover,
+.comparison-table tr:hover {
+    background: var(--app-ground);
+}
+
+.saved-table tbody th {
+    min-width: 220px;
+    font-weight: 600;
+}
+
+.saved-name,
+.saved-meta {
+    display: block;
+}
+
+.saved-name {
+    font-weight: 600;
+}
+
+.saved-meta {
+    margin-top: 2px;
+    color: var(--app-muted);
+    font-size: 0.85rem;
+    font-weight: 400;
+}
+
+.saved-select input {
+    width: 22px;
+    height: 22px;
+    margin-top: 2px;
+    accent-color: var(--app-accent);
+    cursor: pointer;
+}
+
+.saved-actions {
+    white-space: nowrap;
+}
+
+.saved-actions .link-button {
+    min-height: 44px;
+    padding: 0 6px;
+}
+
+.link-button-danger {
+    color: var(--app-red-ink);
+}
+
+.link-button-danger:hover {
+    color: #7a1414;
+}
+
+.comparison-table thead th {
+    min-width: 190px;
+    vertical-align: bottom;
+}
+
+.comparison-table tbody th {
+    min-width: 200px;
+    color: var(--app-muted);
+    font-weight: 600;
+}
+
+.comparison-hint {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+
+.comparison-table td.comparison-best {
+    font-weight: 700;
+}
+
+.best-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--app-accent);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    vertical-align: 1px;
+}
+
 /* Screen 3: detailed workings keeps the original model layout */
 .detailed-view {
     padding: 28px 24px 24px;
@@ -3128,6 +3341,11 @@ body {
     #view-detailed,
     .back-link,
     #print-summary-btn,
+    #save-appraisal-btn,
+    .save-status,
+    #saved-list-section,
+    #saved-empty,
+    #print-comparison-btn,
     #change-assumptions-btn,
     .rec-next,
     .notice {

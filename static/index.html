@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EV Site Appraisal</title>
-    <link rel="stylesheet" href="/static/style.css?v=13">
+    <link rel="stylesheet" href="/static/style.css?v=15">
 </head>
 
 <body>
@@ -21,6 +21,7 @@
             <nav class="app-nav" aria-label="Main">
                 <button type="button" class="app-nav-link" data-nav-view="appraisal" aria-current="page">New appraisal</button>
                 <button type="button" class="app-nav-link" data-nav-view="recommendation">Recommendation</button>
+                <button type="button" class="app-nav-link" data-nav-view="saved">Saved sites</button>
                 <button type="button" class="app-nav-link" data-nav-view="detailed">Detailed workings</button>
             </nav>
         </div>
@@ -202,8 +203,32 @@
                     <h1 id="rec-site-name" class="page-title" tabindex="-1">Your site</h1>
                     <p id="rec-site-summary" class="page-lead"></p>
                 </div>
-                <button type="button" id="print-summary-btn" class="secondary-button">Print or save as PDF</button>
+                <div class="rec-heading-actions">
+                    <button type="button" id="save-appraisal-btn" class="primary-button hidden">Save appraisal</button>
+                    <button type="button" id="print-summary-btn" class="secondary-button">Print or save as PDF</button>
+                </div>
             </div>
+
+            <p id="rec-save-status" class="save-status hidden" role="status"><span id="rec-save-status-text"></span>
+                <button type="button" class="link-button" data-go-view="saved">View saved sites</button></p>
+
+            <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-dialog-title">
+                <form id="save-dialog-form" novalidate>
+                    <h2 id="save-dialog-title">Save this appraisal</h2>
+                    <p class="question-hint">It is saved in this browser so you can come back to it and compare it
+                        with other sites.</p>
+                    <div class="input-field">
+                        <label for="save-name">Site name</label>
+                        <input id="save-name" type="text" class="text-input" maxlength="80" autocomplete="off"
+                            aria-describedby="save-name-error">
+                        <p id="save-name-error" class="field-error"></p>
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="submit" class="primary-button">Save</button>
+                        <button type="button" id="save-dialog-cancel" class="secondary-button">Cancel</button>
+                    </div>
+                </form>
+            </dialog>
 
             <p id="rec-stale-notice" class="notice hidden">You changed the demand in the detailed workings, so this
                 recommendation may be out of date. <button type="button" class="link-button"
@@ -277,7 +302,74 @@
         </div>
     </main>
 
-    <!-- Screen 3: detailed workings (the full model) -->
+    <!-- Screen 3: saved sites and comparison -->
+    <main id="view-saved" class="app-view hidden">
+        <div class="rec-layout">
+            <div>
+                <p class="eyebrow">Your sites</p>
+                <h1 class="page-title" tabindex="-1">Saved sites</h1>
+                <p class="page-lead">Appraisals saved in this browser. Select two to four sites to compare them side by
+                    side.</p>
+            </div>
+
+            <p id="saved-status" class="save-status" role="status"></p>
+
+            <section id="saved-empty" class="app-card saved-empty hidden">
+                <h2>No saved sites yet</h2>
+                <p>Run an appraisal, then select <strong>Save appraisal</strong> on the recommendation screen.</p>
+                <button type="button" class="primary-button" data-go-view="appraisal">Start an appraisal</button>
+            </section>
+
+            <section id="saved-list-section" class="app-card saved-list hidden" aria-labelledby="saved-list-title">
+                <div class="saved-toolbar">
+                    <div>
+                        <h2 id="saved-list-title">Your saved appraisals</h2>
+                        <p id="saved-selection-hint" class="question-hint" aria-live="polite"></p>
+                    </div>
+                    <button type="button" id="compare-btn" class="primary-button" disabled>Compare selected</button>
+                </div>
+                <div class="table-scroll">
+                    <table class="saved-table">
+                        <caption class="visually-hidden">Saved site appraisals</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col"><span class="visually-hidden">Select to compare</span></th>
+                                <th scope="col">Site</th>
+                                <th scope="col">Verdict</th>
+                                <th scope="col">Bays</th>
+                                <th scope="col">Upfront cost</th>
+                                <th scope="col">Pays back in</th>
+                                <th scope="col">10-year value</th>
+                                <th scope="col">Saved</th>
+                                <th scope="col"><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="saved-table-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="comparison" class="app-card comparison hidden" aria-labelledby="comparison-title">
+                <div class="saved-toolbar">
+                    <div>
+                        <h2 id="comparison-title" tabindex="-1">Side-by-side comparison</h2>
+                        <p class="question-hint">Figures assume demand as expected unless stated. “Best” marks the
+                            strongest site on that row.</p>
+                    </div>
+                    <button type="button" id="print-comparison-btn" class="secondary-button">Print or save as
+                        PDF</button>
+                </div>
+                <p id="comparison-notice" class="notice hidden">These sites were appraised with different cost
+                    assumptions, so differences in returns may come from the assumptions rather than the sites. See the
+                    last row.</p>
+                <div class="table-scroll">
+                    <table id="comparison-table" class="comparison-table"></table>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Screen 4: detailed workings (the full model) -->
     <div id="view-detailed" class="detailed-view hidden">
     <div class="container">
         <div class="detailed-header">
@@ -680,7 +772,7 @@
     </div>
     </div>
 
-    <script type="module" src="/static/js/main.js?v=27"></script>
+    <script type="module" src="/static/js/main.js?v=28"></script>
 </body>
 
 </html>

@@ -2,6 +2,7 @@
 const VIEW_IDS = {
     appraisal: 'view-appraisal',
     recommendation: 'view-recommendation',
+    saved: 'view-saved',
     detailed: 'view-detailed'
 };
 

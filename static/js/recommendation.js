@@ -20,7 +20,10 @@ import {
     recOutlookText,
     recOutlookChart,
     demandCaseButtons,
-    printSummaryBtn
+    printSummaryBtn,
+    saveAppraisalBtn,
+    recSaveStatus,
+    recSaveStatusText
 } from './dom.js';
 import {
     state,
@@ -149,12 +152,17 @@ function scaledProfile(factor) {
     return profile;
 }
 
-async function loadSensitivity(caseId) {
+// Starts (or reuses) the lower/higher demand run; resolves when it has finished
+function loadSensitivity(caseId) {
     const sensitivity = currentSensitivity();
-    if (sensitivity[caseId]) {
-        return;
+    if (!sensitivity[caseId]) {
+        sensitivity[caseId] = { status: 'loading' };
+        sensitivity[caseId].promise = runSensitivity(sensitivity, caseId);
     }
-    sensitivity[caseId] = { status: 'loading' };
+    return sensitivity[caseId].promise;
+}
+
+async function runSensitivity(sensitivity, caseId) {
     try {
         const factor = DEMAND_CASES.find(c => c.id === caseId).factor;
         const bays = sensitivity.installedBays;
@@ -166,9 +174,9 @@ async function loadSensitivity(caseId) {
             scenarioIds: [BASE_FORECAST_SCENARIO_ID]
         });
         const result = await postJson('/api/investment', request, 'Investment analysis failed');
-        sensitivity[caseId] = { status: 'ready', scenario: result.scenario_groups[0].scenarios[0] };
+        Object.assign(sensitivity[caseId], { status: 'ready', scenario: result.scenario_groups[0].scenarios[0] });
     } catch (error) {
-        sensitivity[caseId] = { status: 'error', error: error.message };
+        Object.assign(sensitivity[caseId], { status: 'error', error: error.message });
     }
     if (state.sensitivity === sensitivity && state.demandCase === caseId) {
         renderRecommendation();
@@ -456,6 +464,77 @@ function outlookChartSvg(series, installedBays, expansionYear) {
         </svg>`;
 }
 
+// Bays needed by each year: the most needed in any year so far. Smooths
+// year-to-year simulation noise; capacity built for a peak stays needed.
+function baysNeededByYear(rows) {
+    return rows.reduce((needed, row) => {
+        needed.push(Math.max(Math.ceil(row.required_bays), needed.at(-1) ?? 0));
+        return needed;
+    }, []);
+}
+
+function summariseScenario(scenario) {
+    const verdict = InvestmentVerdictService.classify(scenario, HORIZON_YEARS);
+    return {
+        capex: scenario.capex,
+        paybackYears: scenario.discounted_payback_years,
+        npv: scenario.npv,
+        servedOutOf100: servedOutOf100(scenario),
+        lostPerDay: scenario.lost_sessions_per_day,
+        verdictId: verdict.id,
+        verdictLabel: verdict.label
+    };
+}
+
+// A self-contained record of the current appraisal (inputs and headline results)
+// for saving and comparing, or null if there is no complete, up-to-date result.
+// Waits for the lower/higher demand runs so they are included.
+export async function buildAppraisalSnapshot() {
+    if (!state.appraisal || state.appraisal.stale || state.appraisalRunning || !collectRecommendationData()) {
+        return null;
+    }
+    const investmentResult = state.investmentResult;
+    await Promise.all([loadSensitivity('low'), loadSensitivity('high')]);
+    const data = collectRecommendationData();
+    if (!data || state.investmentResult !== investmentResult) {
+        return null;
+    }
+    const { config, installedBays } = data;
+    const expectedRows = data.forecastRows[BASE_FORECAST_SCENARIO] || [];
+    const sensitivity = currentSensitivity();
+    const demandCase = caseId => (sensitivity[caseId]?.status === 'ready'
+        ? summariseScenario(sensitivity[caseId].scenario)
+        : null);
+    const appraisal = state.appraisal;
+    return {
+        id: appraisal.id,
+        siteName: appraisal.siteName,
+        siteTypeId: appraisal.siteTypeId,
+        siteTypeLabel: appraisal.siteTypeLabel,
+        weekday: appraisal.weekday,
+        weekend: appraisal.weekend,
+        budget: appraisal.budget,
+        assumptions: {
+            costPerBay: config.capexPerBay,
+            marginPerKwh: config.grossMarginPerKwh,
+            opexPerBay: config.opexPerBay,
+            discountRate: config.discountRate,
+            chargerKw: config.chargerPowerKw,
+            baysPerCharger: config.baysPerCharger
+        },
+        result: {
+            bays: installedBays,
+            chargers: config.chargerCount,
+            peakPowerKw: config.peakPowerKw,
+            ...summariseScenario(data.base),
+            expansionYear: SiteOptionsService.yearOutgrown(expectedRows, installedBays),
+            year10Bays: baysNeededByYear(expectedRows).at(-1) ?? null,
+            lowDemand: demandCase('low'),
+            highDemand: demandCase('high')
+        }
+    };
+}
+
 function renderOutlook(data) {
     const { installedBays, forecastRows } = data;
     const series = OUTLOOK_SERIES
@@ -464,12 +543,7 @@ function renderOutlook(data) {
             ...s,
             label: GROWTH_CASE_LABELS[s.name],
             emphasis: s.name === BASE_FORECAST_SCENARIO,
-            // Bays needed by each year: the most needed in any year so far. Smooths
-            // year-to-year simulation noise; capacity built for a peak stays needed.
-            values: forecastRows[s.name].reduce((needed, row) => {
-                needed.push(Math.max(Math.ceil(row.required_bays), needed.at(-1) ?? 0));
-                return needed;
-            }, [])
+            values: baysNeededByYear(forecastRows[s.name])
         }));
     const expected = series.find(s => s.emphasis);
     const fast = series.find(s => s.name === 'Accelerated Adoption (upside)');
@@ -493,8 +567,23 @@ function renderOutlook(data) {
     recOutlookChart.innerHTML = series.length ? outlookChartSvg(series, installedBays, expansionYear) : '';
 }
 
+function renderSaveControls() {
+    const appraisal = state.appraisal;
+    const canSave = Boolean(appraisal) && !appraisal.stale && !state.appraisalRunning && !failureMessage;
+    saveAppraisalBtn.classList.toggle('hidden', !canSave);
+    saveAppraisalBtn.textContent = appraisal?.savedAt ? 'Update saved appraisal' : 'Save appraisal';
+    recSaveStatus.classList.toggle('hidden', !canSave || !appraisal.savedAt);
+    if (canSave && appraisal.savedAt) {
+        const when = new Date(appraisal.savedAt).toLocaleString('en-GB', {
+            day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        recSaveStatusText.textContent = `Saved ${when}.`;
+    }
+}
+
 export function renderRecommendation() {
     renderHeading();
+    renderSaveControls();
     recStaleNotice.classList.toggle('hidden', !state.appraisal?.stale);
 
     const running = state.appraisalRunning;

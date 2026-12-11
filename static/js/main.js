@@ -13,6 +13,7 @@ import { initViews } from './views.js';
 import { initAppraisal } from './appraisal.js';
 import { initRecommendation } from './recommendation.js';
 import { initDetailedView } from './detailed.js';
+import { initSavedSites } from './saved-sites.js';
 
 siteConfiguration.subscribe(renderSiteConfiguration);
 
@@ -31,3 +32,4 @@ initViews();
 initAppraisal();
 initRecommendation();
 initDetailedView();
+initSavedSites();

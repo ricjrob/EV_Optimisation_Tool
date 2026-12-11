@@ -130,6 +130,26 @@ export const recOutlookText = byId('rec-outlook-text');
 export const recOutlookChart = byId('rec-outlook-chart');
 export const demandCaseButtons = Array.from(document.querySelectorAll('[data-demand-case]'));
 export const printSummaryBtn = byId('print-summary-btn');
+export const saveAppraisalBtn = byId('save-appraisal-btn');
+export const recSaveStatus = byId('rec-save-status');
+export const recSaveStatusText = byId('rec-save-status-text');
+export const saveDialog = byId('save-dialog');
+export const saveDialogForm = byId('save-dialog-form');
+export const saveNameInput = byId('save-name');
+export const saveDialogError = byId('save-name-error');
+export const saveDialogCancelBtn = byId('save-dialog-cancel');
+
+// Saved sites screen
+export const savedStatus = byId('saved-status');
+export const savedEmpty = byId('saved-empty');
+export const savedListSection = byId('saved-list-section');
+export const savedTableBody = byId('saved-table-body');
+export const savedSelectionHint = byId('saved-selection-hint');
+export const compareBtn = byId('compare-btn');
+export const comparisonSection = byId('comparison');
+export const comparisonNotice = byId('comparison-notice');
+export const comparisonTable = byId('comparison-table');
+export const printComparisonBtn = byId('print-comparison-btn');
 
 // Detailed workings view
 export const detailedBackBtn = byId('detailed-back-btn');

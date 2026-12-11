@@ -73,7 +73,11 @@ static/ (ES modules)  --fetch JSON-->  api/routes.py  -->  api/services.py  --> 
 
 Frontend (`static/js/`, entry `main.js`): `views.js` (screen switching),
 `appraisal.js` (form, validation, and the sequential appraisal run),
-`recommendation.js` (recommendation screen, demand what-if, outlook SVG chart),
+`recommendation.js` (recommendation screen, demand what-if, outlook SVG chart,
+`buildAppraisalSnapshot` for saving), `saved-sites.js` (save dialog, saved-sites
+list and side-by-side comparison; records in `localStorage` under
+`ev-site-appraisal.saved-sites.v1`, so bump the key if the record shape changes
+incompatibly),
 `detailed.js` (completes skipped analyses when the detailed view opens); one module
 per tab of the detailed view (`bays.js`, `power.js`,
 `investment.js`, `forecast.js`, `executive.js`), `distribution.js` (hourly editor),

@@ -58,6 +58,23 @@ seconds). The **recommendation** screen then shows:
   Year 10 base-case need).
 - A 10-year outlook chart of bays needed under slow, expected and fast growth.
 - A print view for saving the summary as PDF.
+- **Save appraisal**, which stores the inputs and headline results under a site
+  name (the 20% lower / higher what-ifs are run first so they can be compared).
+  Saving a reopened appraisal updates its saved copy.
+
+**Saved sites** lists saved appraisals with their verdict, bays, cost, payback
+and 10-year value. **Open** fills the appraisal form with the saved inputs and
+re-runs it (the fixed seed gives the same figures). Selecting two to four sites
+and choosing **Compare selected** shows them side by side: verdict, sessions,
+bays, upfront cost, payback, 10-year value, value per £1 invested, drivers who
+find a free bay, peak site load, when more bays are needed, the ±20% demand
+what-ifs, budget and cost assumptions. "Best" marks the strongest site on each
+comparable row, and a notice appears when the sites used different cost
+assumptions. The comparison prints like the recommendation.
+
+Saved sites live in the browser's `localStorage` (key
+`ev-site-appraisal.saved-sites.v1`), so they are per browser and device: they
+are not shared with colleagues and are lost if browser data is cleared.
 
 **Detailed workings** contains the original full model described below. Opening
 it completes the analyses the appraisal skipped (all three investment scenarios,

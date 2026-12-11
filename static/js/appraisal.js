@@ -215,8 +215,17 @@ function applyAssumptions(assumptions) {
     });
 }
 
+// Set when a saved appraisal is reopened, so the run keeps its identity
+let reopenedSite = null;
+
+function newAppraisalId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 async function runAppraisal(event) {
     event.preventDefault();
+    const reopened = reopenedSite;
+    reopenedSite = null;
     if (state.appraisalRunning) {
         return;
     }
@@ -230,6 +239,8 @@ async function runAppraisal(event) {
     setWeekProfile(inputs.preset, inputs.weekday, inputs.weekend);
     simulationRunsInput.value = String(APPRAISAL_SIMULATION_RUNS);
     state.appraisal = {
+        id: reopened?.id ?? newAppraisalId(),
+        ...(reopened ? { savedAt: reopened.savedAt } : {}),
         siteName: inputs.siteName,
         siteTypeId: inputs.siteTypeId,
         siteTypeLabel: inputs.siteTypeLabel,
@@ -268,6 +279,28 @@ async function runAppraisal(event) {
         state.appraisalRunning = false;
         getRecommendationBtn.disabled = false;
     }
+}
+
+// Fills the form from a saved appraisal and runs it again (the fixed seed gives
+// the same figures unless the model or its defaults have changed)
+export function openSavedAppraisal(site) {
+    siteNameInput.value = site.siteName;
+    const typeInput = siteTypeOptions.querySelector(`input[value="${CSS.escape(site.siteTypeId)}"]`);
+    if (typeInput) {
+        typeInput.checked = true;
+    }
+    weekdaySessionsInput.value = String(site.weekday);
+    weekendSessionsInput.value = site.weekend === site.weekday ? '' : String(site.weekend);
+    budgetInput.value = site.budget ? formatMoneyInput(site.budget) : '';
+    const a = site.assumptions;
+    assumptionCostPerBayInput.value = formatMoneyInput(a.costPerBay);
+    assumptionMarginInput.value = String(a.marginPerKwh);
+    assumptionOpexInput.value = formatMoneyInput(a.opexPerBay);
+    assumptionDiscountInput.value = String(a.discountRate);
+    assumptionChargerKwInput.value = String(a.chargerKw);
+    assumptionBaysPerChargerInput.value = String(a.baysPerCharger);
+    reopenedSite = site;
+    appraisalForm.requestSubmit();
 }
 
 export function initAppraisal() {

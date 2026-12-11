@@ -32,6 +32,10 @@ It is intended as a transparent baseline that can be extended with richer foreca
   with a Strong / Marginal / Not viable verdict, upfront cost, payback, 10-year
   value, a demand what-if (±20%), Lean / Balanced / Future-proof options and a
   10-year outlook; the full model stays available under "Detailed workings"
+- Saved sites: save an appraisal under a site name (kept in the browser's local
+  storage), reopen it to re-run with the same inputs, and compare two to four
+  sites side by side (verdict, cost, payback, 10-year value, value per £1
+  invested, demand what-ifs and the assumptions used)
 - FastAPI API for running bay calculations
 - Static browser UI served by the backend
 - Interactive hourly distribution editor with sessions and proportion modes
@@ -73,7 +77,7 @@ Important files and folders:
 - src/investment_result.py: investment scenario result container
 - src/forecast_scenarios.py: ten-year growth scenarios
 - static/index.html: frontend structure
-- static/js/: frontend ES modules (`main.js` is the entry point; `appraisal.js` and `recommendation.js` for the site appraisal screens, `views.js` for screen switching, `detailed.js` plus one module per tab for the detailed workings, and state, API client, charts and escaping helpers)
+- static/js/: frontend ES modules (`main.js` is the entry point; `appraisal.js` and `recommendation.js` for the site appraisal screens, `saved-sites.js` for saving and comparing sites, `views.js` for screen switching, `detailed.js` plus one module per tab for the detailed workings, and state, API client, charts and escaping helpers)
 - static/style.css: frontend styling
 - test/: unit and API tests (`pytest`)
 - WEB_FRONTEND_README.md: frontend and API contract details
