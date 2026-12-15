@@ -83,7 +83,7 @@ export function renderExecutiveSummary() {
 
     const financialHtml = financial
         ? `
-            <div class="executive-metric"><span>CAPEX</span><strong>${gbpFormatter.format(financial.capex)}</strong></div>
+            <div class="executive-metric"><span>Capex</span><strong>${gbpFormatter.format(financial.capex)}</strong></div>
             <div class="executive-metric"><span>Annual cash flow</span><strong>${gbpFormatter.format(financial.annual_net_cashflow)}</strong></div>
             <div class="executive-metric"><span>IRR</span><strong>${financial.irr_pct === null ? 'n/a' : `${financial.irr_pct.toFixed(1)}%`}</strong></div>
             <div class="executive-metric"><span>NPV</span><strong>${gbpFormatter.format(financial.npv)}</strong></div>
@@ -92,7 +92,7 @@ export function renderExecutiveSummary() {
 
     executiveSummaryContent.innerHTML = `
         <div class="executive-grid">
-            <section class="executive-card">
+            <section class="app-card executive-card">
                 <h4>Capacity</h4>
                 <div class="executive-metric"><span>Recommended bays</span><strong>${escapeHtml(config.recommendedBays)}</strong></div>
                 <div class="executive-metric"><span>Installed bays</span><strong>${escapeHtml(config.installedBays)}</strong></div>
@@ -100,7 +100,7 @@ export function renderExecutiveSummary() {
                 <div class="executive-metric"><span>Served sessions</span><strong>${config.servedSessions === null ? 'n/a' : `${config.servedSessions.toFixed(1)}/day`}</strong></div>
                 <div class="executive-metric"><span>Lost sessions</span><strong>${config.lostSessions === null ? 'n/a' : `${config.lostSessions.toFixed(1)}/day`}</strong></div>
             </section>
-            <section class="executive-card">
+            <section class="app-card executive-card">
                 <h4>Infrastructure</h4>
                 <div class="executive-metric"><span>Chargers required (Year 1)</span><strong>${escapeHtml(config.chargerCount ?? 'n/a')}</strong></div>
                 <div class="executive-metric"><span>Chargers required (Year 10 base case)</span><strong>${year10Infrastructure ? escapeHtml(year10Infrastructure.requiredChargers) : 'Pending forecast'}</strong></div>
@@ -110,16 +110,16 @@ export function renderExecutiveSummary() {
                 <div class="executive-metric"><span>Additional peak site load by Year 10</span><strong>${year10Infrastructure?.additionalPeakSiteLoadKw == null ? 'Pending forecast' : `${year10Infrastructure.additionalPeakSiteLoadKw > 0 ? '+' : ''}${year10Infrastructure.additionalPeakSiteLoadKw.toFixed(1)} kW`}</strong></div>
                 <div class="executive-metric"><span>Daily energy</span><strong>${config.dailyEnergyKwh === null ? 'Pending' : `${config.dailyEnergyKwh.toFixed(0)} kWh`}</strong></div>
             </section>
-            <section class="executive-card">
+            <section class="app-card executive-card">
                 <h4>Financial</h4>
                 ${financialHtml}
             </section>
         </div>
-        <section class="executive-card executive-risk-card">
+        <section class="app-card executive-card">
             <h4>Year 10 scenario risk</h4>
-            <div class="risk-table-wrapper">
+            <div class="table-wrapper">
                 <table>
-                    <thead><tr><th>Scenario</th><th>Demand</th><th>Required Bays</th><th>Installed Bays</th><th>Service Level</th><th>Lost Sessions</th></tr></thead>
+                    <thead><tr><th>Scenario</th><th>Demand</th><th>Required bays</th><th>Installed bays</th><th>Service level</th><th>Lost sessions</th></tr></thead>
                     <tbody>${riskRows.map(row => `
                         <tr><td>${escapeHtml(row.scenario_name)}</td><td>${row.total_sessions.toFixed(0)}/day</td><td>${Math.ceil(row.required_bays)}</td><td>${escapeHtml(config.installedBays)}</td><td>${(row.service_level * 100).toFixed(1)}%</td><td>${row.queue_length.toFixed(1)}/day</td></tr>
                     `).join('')}</tbody>

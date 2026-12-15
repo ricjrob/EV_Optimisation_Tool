@@ -80,6 +80,9 @@ are not shared with colleagues and are lost if browser data is cleared.
 it completes the analyses the appraisal skipped (all three investment scenarios,
 and the forecast's peak site loads for the final hardware). Changes made there
 update the recommendation; recalculating demand there marks it out of date.
+It uses the same components and `--app-*` design tokens (`static/style.css`) as
+the other screens; chart colours live in `CHART_COLORS` and
+`FORECAST_SERIES_STYLES` in `static/js/charts.js`.
 
 The hourly distribution editor (in Detailed workings) supports:
 
@@ -115,7 +118,7 @@ rating, plus the Year 10 base-case demand profile. Additional peak site load is
 the difference between those simulated loads, not the difference in charger
 nameplate capacity.
 
-The **10-Year Scenarios** configuration tab contains separate downside,
+The **10-year scenarios** configuration tab contains separate downside,
 base-case, and upside assumption blocks. Each block controls its initial and
 later annual growth rates, the duration of the initial growth period, annual
 charging-speed uplift, dwell-time variability, and arrival clustering. Charging

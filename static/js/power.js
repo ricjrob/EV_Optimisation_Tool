@@ -90,7 +90,7 @@ export async function handlePowerSimulation() {
         showPowerSimError('Power simulation error: ' + error.message);
     } finally {
         runPowerSimBtn.disabled = false;
-        runPowerSimBtn.textContent = 'Refresh Power & Charger Simulation';
+        runPowerSimBtn.textContent = 'Refresh power & charger simulation';
     }
 }
 
@@ -150,38 +150,36 @@ export function renderPowerSimulationResult(sim) {
 
     powerSimResults.classList.remove('hidden');
     powerSimResults.innerHTML = `
-        <div class="results-summary-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
-            <div class="summary-box" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
-                <h3>Sessions Extended</h3>
-                <div class="summary-value" style="font-size: 2.2em;">${escapeHtml(sim.delayed_sessions)}</div>
-                <small style="opacity: 0.9;">${escapeHtml(sim.delayed_sessions_pct)}% of total sessions</small>
+        <h3>Power and charger simulation</h3>
+        <div class="rec-metrics">
+            <div class="rec-metric">
+                <span class="rec-metric-label">Sessions extended</span>
+                <span class="rec-metric-value">${escapeHtml(sim.delayed_sessions)}</span>
+                <span class="rec-metric-explain">${escapeHtml(sim.delayed_sessions_pct)}% of total sessions</span>
             </div>
-            <div class="summary-box summary-box-muted">
-                <h3>Avg Dwell Time</h3>
-                <div class="summary-value" style="font-size: 2em;">${sim.avg_constrained_dwell_min.toFixed(1)}m</div>
-                <small style="opacity: 0.9;">vs ${sim.avg_unconstrained_dwell_min.toFixed(1)}m baseline</small>
+            <div class="rec-metric">
+                <span class="rec-metric-label">Average dwell time</span>
+                <span class="rec-metric-value">${sim.avg_constrained_dwell_min.toFixed(1)} min</span>
+                <span class="rec-metric-explain">vs ${sim.avg_unconstrained_dwell_min.toFixed(1)} min baseline</span>
             </div>
-            <div class="summary-box summary-box-muted">
-                <h3>Avg Dwell Extension</h3>
-                <div class="summary-value" style="font-size: 2em;">+${sim.avg_dwell_extension_min.toFixed(1)}m</div>
-                <small style="opacity: 0.9;">(+${sim.avg_extension_for_delayed_min.toFixed(1)}m for extended)</small>
+            <div class="rec-metric">
+                <span class="rec-metric-label">Average dwell extension</span>
+                <span class="rec-metric-value">+${sim.avg_dwell_extension_min.toFixed(1)} min</span>
+                <span class="rec-metric-explain">+${sim.avg_extension_for_delayed_min.toFixed(1)} min for extended sessions</span>
             </div>
-            <div class="summary-box summary-box-muted">
-                <h3>Max Dwell Extension</h3>
-                <div class="summary-value" style="font-size: 2em;">+${sim.max_dwell_extension_min.toFixed(1)}m</div>
-                <small style="opacity: 0.9;">longest session delay</small>
-            </div>
-        </div>
-
-        <div style="margin-top: 20px; background: #fff; padding: 20px; border-radius: 10px; border: 1px solid #e2e8f0;">
-            <h4 style="font-size: 1.1em; color: #1e293b; margin-bottom: 12px; font-weight: 600;">Hardware & Load Balancing Summary</h4>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; font-size: 0.95em; color: #334155;">
-                <div><strong>Deployed Hardware:</strong> ${escapeHtml(sim.num_chargers)} × ${escapeHtml(sim.max_kw_per_charger)} kW chargers (${escapeHtml(sim.bays_per_charger)} bays/charger = ${escapeHtml(sim.total_bays)} total bays)</div>
-                <div><strong>Power-Capped Operating Time:</strong> ${sim.power_capped_minutes.toFixed(1)} mins/day</div>
-                <div><strong>Peak Site Power Drawn:</strong> ${sim.peak_power_kw.toFixed(1)} kW</div>
-                <div><strong>Total Energy Delivered:</strong> ${sim.total_energy_kwh.toFixed(1)} kWh/day</div>
+            <div class="rec-metric">
+                <span class="rec-metric-label">Max dwell extension</span>
+                <span class="rec-metric-value">+${sim.max_dwell_extension_min.toFixed(1)} min</span>
+                <span class="rec-metric-explain">Longest session delay</span>
             </div>
         </div>
+        <h4>Hardware and load balancing</h4>
+        <dl class="power-facts">
+            <div><dt>Deployed hardware</dt><dd>${escapeHtml(sim.num_chargers)} × ${escapeHtml(sim.max_kw_per_charger)} kW chargers (${escapeHtml(sim.bays_per_charger)} bays per charger, ${escapeHtml(sim.total_bays)} bays in total)</dd></div>
+            <div><dt>Power-capped operating time</dt><dd>${sim.power_capped_minutes.toFixed(1)} min/day</dd></div>
+            <div><dt>Peak site power drawn</dt><dd>${sim.peak_power_kw.toFixed(1)} kW</dd></div>
+            <div><dt>Total energy delivered</dt><dd>${sim.total_energy_kwh.toFixed(1)} kWh/day</dd></div>
+        </dl>
     `;
 }
 

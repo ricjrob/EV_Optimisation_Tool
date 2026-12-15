@@ -233,8 +233,8 @@ function renderSelectedDayResults() {
         return;
     }
 
-    resultsTableTitle.textContent = `Hourly Breakdown (${state.selectedResultDay})`;
-    resultsChartTitle.textContent = `Bays Required by Hour (${state.selectedResultDay})`;
+    resultsTableTitle.textContent = `Hourly breakdown (${state.selectedResultDay})`;
+    resultsChartTitle.textContent = `Bays required by hour (${state.selectedResultDay})`;
 
     resultsTbody.replaceChildren();
     selected.results.forEach(row => {
@@ -269,8 +269,6 @@ function renderDistributionsPanel(socSamples, durationSamples) {
         maxVal: 0.85,
         xLabel: 'Arrival SOC',
         yLabel: 'Sessions',
-        gradientTop: '#34d399',
-        gradientBottom: '#059669',
         formatter: v => `${Math.round(v * 100)}%`,
         statFormatter: v => `${(v * 100).toFixed(1)}%`
     });
@@ -281,10 +279,8 @@ function renderDistributionsPanel(socSamples, durationSamples) {
         binSize: 5,
         minVal: 0,
         maxVal: durationMax,
-        xLabel: 'Charging Duration (min)',
+        xLabel: 'Charging duration (min)',
         yLabel: 'Sessions',
-        gradientTop: '#fb923c',
-        gradientBottom: '#ea580c',
         formatter: v => `${Math.round(v)}`,
         statFormatter: v => `${v.toFixed(1)} min`
     });

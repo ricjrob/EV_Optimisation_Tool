@@ -22,14 +22,8 @@ import { buildSelectedDayProfile } from './distribution.js';
 import { getForecastScenarioConfigsForApi } from './scenario-config.js';
 import { handlePowerSimulation } from './power.js';
 import { handleInvestmentAnalysis } from './investment.js';
-import { drawScenarioLineChart } from './charts.js';
+import { FORECAST_SERIES_STYLES, drawScenarioLineChart } from './charts.js';
 import { DemandPlanningService, PowerSizingService } from './planning-services.js';
-
-const FORECAST_SCENARIO_COLORS = {
-    'Government Policy Drift (downside)': '#dc2626',
-    'Steady Mandate (base case)': '#667eea',
-    'Accelerated Adoption (upside)': '#059669'
-};
 
 const FORECAST_SCENARIO_DEFINITIONS = {
     'Government Policy Drift (downside)':
@@ -120,7 +114,7 @@ export async function runForecastScenarios(options) {
         showForecastError('Forecast error: ' + error.message);
     } finally {
         runForecastBtn.disabled = false;
-        runForecastBtn.textContent = 'Run 10-Year Forecast';
+        runForecastBtn.textContent = 'Run 10-year forecast';
     }
 }
 
@@ -214,11 +208,16 @@ export function renderForecastResult() {
         const first = scenarioRows[0];
         const last = scenarioRows[scenarioRows.length - 1];
         const p = document.createElement('p');
-        p.style.margin = '4px 0';
+        p.className = 'scenario-line';
+        const swatch = document.createElement('span');
+        swatch.className = 'legend-line';
+        swatch.setAttribute('aria-hidden', 'true');
+        swatch.style.borderColor = FORECAST_SERIES_STYLES[name]?.color ?? '';
+        swatch.style.borderTopStyle = FORECAST_SERIES_STYLES[name]?.dash ? 'dashed' : 'solid';
         const title = document.createElement('strong');
-        title.style.color = FORECAST_SCENARIO_COLORS[name] || '#333';
         title.textContent = name;
         p.append(
+            swatch,
             title,
             `: sessions/day ` +
             `${first.total_sessions.toFixed(0)} \u2192 ${last.total_sessions.toFixed(0)} by Year ${last.year}, ` +
@@ -234,7 +233,7 @@ export function renderForecastResult() {
     forecastTables.replaceChildren();
     Object.entries(grouped).forEach(([name, scenarioRows]) => {
         const section = document.createElement('div');
-        section.className = 'results-table';
+        section.className = 'app-card results-table';
 
         const heading = document.createElement('h3');
         heading.textContent = name;
@@ -247,12 +246,12 @@ export function renderForecastResult() {
             <thead>
                 <tr>
                     <th>Year</th>
-                    <th>Sessions / Day</th>
-                    <th>Peak Arrival Rate</th>
-                    <th>Mean Dwell (min)</th>
-                    <th>Required Bays</th>
-                    <th>Installed Bays</th>
-                    <th>Service Level</th>
+                    <th>Sessions / day</th>
+                    <th>Peak arrival rate</th>
+                    <th>Mean dwell (min)</th>
+                    <th>Required bays</th>
+                    <th>Installed bays</th>
+                    <th>Service level</th>
                     <th>Queue (lost/day)</th>
                 </tr>
             </thead>
@@ -276,7 +275,6 @@ export function renderForecastResult() {
 
         const definition = document.createElement('p');
         definition.className = 'investment-note';
-        definition.style.marginTop = '10px';
         definition.textContent = FORECAST_SCENARIO_DEFINITIONS[name] || '';
         section.appendChild(definition);
 
@@ -287,7 +285,7 @@ export function renderForecastResult() {
     forecastCharts.classList.remove('hidden');
     const scenarioGroups = Object.entries(grouped).map(([name, scenarioRows]) => ({
         name,
-        color: FORECAST_SCENARIO_COLORS[name] || '#333',
+        ...FORECAST_SERIES_STYLES[name],
         points: scenarioRows
     }));
     drawScenarioLineChart('forecast-sessions-chart-canvas', scenarioGroups, 'total_sessions', {

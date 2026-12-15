@@ -13,7 +13,7 @@ import { state, siteConfiguration, timers } from './state.js';
 import { postJson } from './api.js';
 import { buildSelectedDayProfile } from './distribution.js';
 import { getForecastScenarioConfigsForApi } from './scenario-config.js';
-import { drawInvestmentLineChart } from './charts.js';
+import { CHART_COLORS, drawInvestmentLineChart } from './charts.js';
 import { FinancialAnalysisService } from './planning-services.js';
 
 function showInvestmentError(message) {
@@ -62,7 +62,7 @@ export async function handleInvestmentAnalysis() {
         showInvestmentError('Investment analysis error: ' + error.message);
     } finally {
         runInvestmentBtn.disabled = false;
-        runInvestmentBtn.textContent = 'Run Investment Analysis';
+        runInvestmentBtn.textContent = 'Run investment analysis';
     }
 }
 
@@ -191,7 +191,7 @@ export function renderInvestmentResult() {
 function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
     const scenarios = group.scenarios || [];
     const section = document.createElement('section');
-    section.className = 'investment-scenario-group';
+    section.className = 'app-card investment-scenario-group';
 
     const heading = document.createElement('h3');
     heading.textContent = group.scenario_name;
@@ -204,22 +204,22 @@ function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
     section.appendChild(description);
 
     const tableSection = document.createElement('div');
-    tableSection.className = 'results-table';
+    tableSection.className = 'scenario-table';
     tableSection.innerHTML = `
-        <h4>Bay Count Scenarios</h4>
+        <h4>Bay count scenarios</h4>
         <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
                         <th>Bays</th>
                         <th>Capex</th>
-                        <th>Served Sessions / Day</th>
-                        <th>Lost Sessions / Day</th>
-                        <th>Year 1 Annual Margin</th>
-                        <th>Year 1 Net Cash Flow</th>
-                        <th>Simple Payback</th>
+                        <th>Served sessions / day</th>
+                        <th>Lost sessions / day</th>
+                        <th>Year 1 annual margin</th>
+                        <th>Year 1 net cash flow</th>
+                        <th>Simple payback</th>
                         <th>IRR (10 yr)</th>
-                        <th>Discounted Payback</th>
+                        <th>Discounted payback</th>
                         <th>NPV (10 yr)</th>
                     </tr>
                 </thead>
@@ -283,12 +283,12 @@ function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
     const irrCanvasId = `irr-chart-canvas-${index}`;
     const paybackCanvasId = `payback-chart-canvas-${index}`;
     charts.innerHTML = `
-        <div class="dist-chart-section results-chart">
-            <h4>IRR vs Number of Bays</h4>
+        <div class="scenario-chart">
+            <h4>IRR by number of bays</h4>
             <canvas id="${irrCanvasId}"></canvas>
         </div>
-        <div class="dist-chart-section results-chart">
-            <h4>Payback Period vs Number of Bays</h4>
+        <div class="scenario-chart">
+            <h4>Payback period by number of bays</h4>
             <canvas id="${paybackCanvasId}"></canvas>
         </div>
     `;
@@ -296,12 +296,12 @@ function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
 
     requestAnimationFrame(() => {
         drawInvestmentLineChart(irrCanvasId, scenarios, [
-            { key: 'irr_pct', label: 'IRR (%)', color: '#667eea' }
+            { key: 'irr_pct', label: 'IRR (%)', color: CHART_COLORS.accent }
         ], { yLabel: 'IRR (%)', yFormatter: v => `${v.toFixed(0)}%`, recommendedBays });
 
         drawInvestmentLineChart(paybackCanvasId, scenarios, [
-            { key: 'discounted_payback_years', label: 'Discounted payback', color: '#667eea' },
-            { key: 'simple_payback_years', label: 'Simple payback', color: '#f59e0b' }
+            { key: 'discounted_payback_years', label: 'Discounted payback', color: CHART_COLORS.accent },
+            { key: 'simple_payback_years', label: 'Simple payback', color: CHART_COLORS.secondary, dash: '7 5' }
         ], { yLabel: 'Years', yFormatter: v => v.toFixed(0), recommendedBays });
     });
 
@@ -332,19 +332,19 @@ function renderYearlyBreakdown(container, scenario, scenarioName) {
     `).join('');
 
     container.innerHTML = `
-        <h4>Year-by-Year Breakdown: ${escapeHtml(scenario.bays)} Bays (${escapeHtml(scenarioName)})</h4>
+        <h4>Year-by-year breakdown: ${escapeHtml(scenario.bays)} bays (${escapeHtml(scenarioName)})</h4>
         <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
                         <th>Year</th>
-                        <th>Served Sessions</th>
-                        <th>Lost Sessions</th>
-                        <th>Gross Margin</th>
-                        <th>Opex / Capex</th>
-                        <th>Gross Cash Flow</th>
-                        <th>Discounted Cash Flow</th>
-                        <th>Cumulative Discounted</th>
+                        <th>Served sessions</th>
+                        <th>Lost sessions</th>
+                        <th>Gross margin</th>
+                        <th>Opex / capex</th>
+                        <th>Gross cash flow</th>
+                        <th>Discounted cash flow</th>
+                        <th>Cumulative discounted</th>
                     </tr>
                 </thead>
                 <tbody>${body}</tbody>

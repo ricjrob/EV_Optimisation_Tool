@@ -35,6 +35,7 @@ import {
 } from './state.js';
 import { escapeHtml, gbpFormatter, formatCompactGbp, formatPaybackPlain } from './format.js';
 import { postJson } from './api.js';
+import { FORECAST_SERIES_STYLES } from './charts.js';
 import { buildInvestmentRequest } from './investment.js';
 import { InvestmentVerdictService, SiteOptionsService } from './planning-services.js';
 import { onViewShown } from './views.js';
@@ -55,10 +56,10 @@ const OPTION_SUMMARIES = {
 };
 
 const OUTLOOK_SERIES = [
-    { name: 'Government Policy Drift (downside)', color: '#6b7771', dash: '7 5' },
-    { name: 'Accelerated Adoption (upside)', color: '#c2410c', dash: null },
-    { name: BASE_FORECAST_SCENARIO, color: '#0b6e5f', dash: null }
-];
+    'Government Policy Drift (downside)',
+    'Accelerated Adoption (upside)',
+    BASE_FORECAST_SCENARIO
+].map(name => ({ name, ...FORECAST_SERIES_STYLES[name] }));
 
 let progressStep = 0;
 let failureMessage = '';
