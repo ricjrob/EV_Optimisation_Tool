@@ -56,6 +56,8 @@ static/ (ES modules)  --fetch JSON-->  api/routes.py  -->  api/services.py  --> 
   calculators, and aggregates Monte Carlo runs into medians / mean / 95% CI.
 - `api/errors.py` — every error is JSON `{"detail": "<string>"}`; validation
   errors are **HTTP 400 (not 422)**; unexpected errors are 500 with a generic message.
+- `api/auth.py` — optional HTTP Basic logins from the `TESTER_LOGINS` env var, covering
+  every route and static file; open when unset, but refuses to start on Render unset.
 - `src/bay_calculator.py` — core physics: samples battery size, peak kW, arrival/target
   SOC, integrates a tapered charge curve to get session duration, adds a buffer
   (normal, mean 4 min, sd 1 min, clamped ≥ 0), draws Poisson arrivals per hour

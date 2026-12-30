@@ -67,6 +67,7 @@ Important files and folders:
 - api/routes.py: REST endpoints
 - api/services.py: request-to-profile resolution and Monte Carlo aggregation
 - api/errors.py: error handlers (all errors return JSON with a string `detail`)
+- api/auth.py: optional per-person logins for a hosted copy
 - src/api_model.py: glue layer between profile and calculator
 - src/day_profile.py: distribution validation and presets
 - src/bay_calculator.py: charge-curve physics and peak-concurrency bay sizing
@@ -108,6 +109,28 @@ uvicorn app:app --reload
 3. Open in browser
 
 http://localhost:8000
+
+## Sharing with testers
+
+Set `TESTER_LOGINS` to give each person their own login. The browser then asks for a
+name and password before showing anything, including the API. Separate logins with
+commas or new lines; passwords need at least 12 characters and cannot contain commas:
+
+```bash
+TESTER_LOGINS="alice:<password>,bob:<password>" python app.py
+```
+
+Without `TESTER_LOGINS` the app is open, which is fine on your own computer. Only use
+logins over HTTPS (hosting services provide it), and never commit passwords.
+
+To host on [Render](https://render.com), create a Web Service from this repository:
+
+- Build command: `pip install -r requirements.txt`
+- Start command: `HOST=0.0.0.0 python app.py`
+- Environment variable: `TESTER_LOGINS` (the app refuses to start on Render without it)
+
+To add or remove someone, edit `TESTER_LOGINS` and redeploy. Appraisals are
+CPU-heavy, so use a plan with at least one full CPU.
 
 ## Development
 
@@ -183,7 +206,6 @@ For complete request and response examples, see WEB_FRONTEND_README.md.
 
 ## Next Steps
 
-- Add scenario save/compare in UI
 - Add CSV export for hourly results
 
 ## Contributing
