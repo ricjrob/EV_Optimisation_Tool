@@ -9,6 +9,11 @@ import { initPowerTab } from './power.js';
 import { initInvestmentTab } from './investment.js';
 import { initForecastTab } from './forecast.js';
 import { initResultsTabs } from './tabs.js';
+import { initViews } from './views.js';
+import { initAppraisal } from './appraisal.js';
+import { initRecommendation } from './recommendation.js';
+import { initDetailedView } from './detailed.js';
+import { initSavedSites } from './saved-sites.js';
 
 siteConfiguration.subscribe(renderSiteConfiguration);
 
@@ -22,3 +27,9 @@ initCurvePresetEditor();
 renderForecastScenarioEditor();
 initDistributionEditor();
 initResultsTabs();
+
+initViews();
+initAppraisal();
+initRecommendation();
+initDetailedView();
+initSavedSites();

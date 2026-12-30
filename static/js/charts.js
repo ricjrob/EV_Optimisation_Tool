@@ -1,20 +1,111 @@
 // Canvas chart renderers. Pure drawing code: no application state is read here.
 
-// Bay requirements bar chart. Canvases are sized for the device pixel ratio so charts stay sharp on retina displays.
-export function drawChart(results) {
-    const canvas = document.getElementById('chart-canvas');
-    const ctx = canvas.getContext('2d');
+// Matches the --app-* tokens in style.css (canvas cannot use CSS variables directly)
+export const CHART_COLORS = {
+    accent: '#0b6e5f',
+    secondary: '#c2410c',
+    neutral: '#6b7771',
+    ink: '#16211c',
+    muted: '#4a5852',
+    grid: '#edf0ee',
+    axis: '#b9c2bd',
+    surface: '#ffffff'
+};
 
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const width = Math.max(320, rect.width - 24);
-    const height = 360;
+// One look per forecast scenario, shared by every chart that shows them
+export const FORECAST_SERIES_STYLES = {
+    'Government Policy Drift (downside)': { color: CHART_COLORS.neutral, dash: '7 5' },
+    'Steady Mandate (base case)': { color: CHART_COLORS.accent, dash: null },
+    'Accelerated Adoption (upside)': { color: CHART_COLORS.secondary, dash: null }
+};
+
+const FONT_FAMILY = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const LABEL_FONT = `12px ${FONT_FAMILY}`;
+const TITLE_FONT = `600 12px ${FONT_FAMILY}`;
+
+// Sizes a canvas to its container's content box, scaled for the device pixel
+// ratio so charts stay sharp on retina displays, and clears it.
+function prepareCanvas(canvas, height) {
+    const container = canvas.parentElement;
+    const style = getComputedStyle(container);
+    const available = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const width = Math.max(280, available);
     const dpr = window.devicePixelRatio || 1;
 
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
+    const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = CHART_COLORS.surface;
+    ctx.fillRect(0, 0, width, height);
+    return { ctx, width };
+}
+
+function setDash(ctx, dash) {
+    ctx.setLineDash(dash ? dash.split(' ').map(Number) : []);
+}
+
+function drawBaseline(ctx, plot, width, height) {
+    ctx.strokeStyle = CHART_COLORS.axis;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(plot.left, height - plot.bottom);
+    ctx.lineTo(width - plot.right, height - plot.bottom);
+    ctx.stroke();
+}
+
+// Bar with a rounded top, anchored square to the baseline
+function drawBar(ctx, x, y, width, height) {
+    if (height <= 0) {
+        return;
+    }
+    const radius = Math.min(4, width / 2, height);
+    ctx.fillStyle = CHART_COLORS.accent;
+    ctx.beginPath();
+    ctx.moveTo(x, y + height);
+    ctx.lineTo(x, y + radius);
+    ctx.arcTo(x, y, x + radius, y, radius);
+    ctx.lineTo(x + width - radius, y);
+    ctx.arcTo(x + width, y, x + width, y + radius, radius);
+    ctx.lineTo(x + width, y + height);
+    ctx.fill();
+}
+
+// Draws line-and-label legend entries from the left, wrapping when out of room
+function drawLegend(ctx, entries, left, right) {
+    ctx.font = LABEL_FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    let x = left;
+    let y = 12;
+    entries.forEach(({ label, color, dash }) => {
+        const entryWidth = 30 + ctx.measureText(label).width;
+        if (x > left && x + entryWidth > right) {
+            x = left;
+            y += 20;
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        setDash(ctx, dash);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 24, y);
+        ctx.stroke();
+        setDash(ctx, null);
+        ctx.fillStyle = CHART_COLORS.ink;
+        ctx.fillText(label, x + 30, y);
+        x += entryWidth + 18;
+    });
+    return y + 12;
+}
+
+// Bay requirements bar chart
+export function drawChart(results) {
+    const canvas = document.getElementById('chart-canvas');
+    const height = 360;
+    const { ctx, width } = prepareCanvas(canvas, height);
 
     const plot = {
         top: 28,
@@ -31,12 +122,8 @@ export function drawChart(results) {
     const scaleY = plotHeight / (chartMax * 1.1);
     const xTickStep = dataWidth < 22 ? 2 : 1;
 
-    // Clear canvas
-    ctx.fillStyle = 'white';
-    ctx.fillRect(0, 0, width, height);
-
     // Draw grid lines
-    ctx.strokeStyle = '#e0e0e0';
+    ctx.strokeStyle = CHART_COLORS.grid;
     ctx.lineWidth = 1;
     for (let i = 0; i <= chartMax; i++) {
         const y = height - plot.bottom - (i * scaleY);
@@ -46,8 +133,8 @@ export function drawChart(results) {
         ctx.stroke();
 
         // Y-axis labels
-        ctx.fillStyle = '#666';
-        ctx.font = '12px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(i.toString(), plot.left - 18, y);
@@ -60,13 +147,7 @@ export function drawChart(results) {
         const barHeight = row.bays_needed * scaleY;
         const y = height - plot.bottom - barHeight;
 
-        // Bar gradient
-        const gradient = ctx.createLinearGradient(0, y, 0, height - plot.bottom);
-        gradient.addColorStop(0, '#667eea');
-        gradient.addColorStop(1, '#764ba2');
-
-        ctx.fillStyle = gradient;
-        ctx.fillRect(x, y, barWidth, barHeight);
+        drawBar(ctx, x, y, barWidth, barHeight);
 
         // 95% CI error bar around the mean
         if (typeof row.bays_ci_low === 'number' && typeof row.bays_ci_high === 'number') {
@@ -75,7 +156,7 @@ export function drawChart(results) {
             const ciHighY = height - plot.bottom - (row.bays_ci_high * scaleY);
             const capWidth = barWidth * 0.3;
 
-            ctx.strokeStyle = '#1f1147';
+            ctx.strokeStyle = CHART_COLORS.ink;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.moveTo(ciX, ciLowY);
@@ -89,38 +170,31 @@ export function drawChart(results) {
 
         // Hour label
         if (index % xTickStep === 0) {
-            ctx.fillStyle = '#333';
-            ctx.font = 'bold 10px sans-serif';
+            ctx.fillStyle = CHART_COLORS.muted;
+            ctx.font = TITLE_FONT;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             ctx.fillText(index.toString(), x + barWidth / 2, height - plot.bottom + 10);
         }
     });
 
-    // Draw axes
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(plot.left, plot.top);
-    ctx.lineTo(plot.left, height - plot.bottom);
-    ctx.lineTo(width - plot.right, height - plot.bottom);
-    ctx.stroke();
+    drawBaseline(ctx, plot, width, height);
 
     // Y-axis label
     ctx.save();
     ctx.translate(24, height / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = TITLE_FONT;
     ctx.textAlign = 'center';
-    ctx.fillText('Bays Needed', 0, 0);
+    ctx.fillText('Bays needed', 0, 0);
     ctx.restore();
 
     // X-axis label
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = TITLE_FONT;
     ctx.textAlign = 'center';
-    ctx.fillText('Hour of Day', width / 2, height - 18);
+    ctx.fillText('Hour of day', width / 2, height - 18);
 }
 
 // Histogram chart for distributions tab
@@ -129,19 +203,10 @@ export function drawHistogram(canvasId, samples, options) {
     if (!canvas) {
         return;
     }
-    const ctx = canvas.getContext('2d');
-    const { binSize, minVal, maxVal, xLabel, yLabel, gradientTop, gradientBottom, formatter, statFormatter } = options;
+    const { binSize, minVal, maxVal, xLabel, yLabel, formatter, statFormatter } = options;
 
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const width = Math.max(280, rect.width - 32);
-    const height = 280;
-    const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const height = 300;
+    const { ctx, width } = prepareCanvas(canvas, height);
 
     const plot = { top: 32, right: 20, bottom: 62, left: 54 };
 
@@ -160,11 +225,8 @@ export function drawHistogram(canvasId, samples, options) {
     const barW = plotWidth / numBins;
     const scaleY = plotHeight / maxCount;
 
-    ctx.fillStyle = '#f9f9f9';
-    ctx.fillRect(0, 0, width, height);
-
     const yStep = Math.max(1, Math.ceil(maxCount / 5));
-    ctx.strokeStyle = '#e0e0e0';
+    ctx.strokeStyle = CHART_COLORS.grid;
     ctx.lineWidth = 1;
     for (let y = 0; y <= maxCount; y += yStep) {
         const yPos = height - plot.bottom - y * scaleY;
@@ -172,8 +234,8 @@ export function drawHistogram(canvasId, samples, options) {
         ctx.moveTo(plot.left, yPos);
         ctx.lineTo(width - plot.right, yPos);
         ctx.stroke();
-        ctx.fillStyle = '#666';
-        ctx.font = '11px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(y), plot.left - 6, yPos);
@@ -186,16 +248,12 @@ export function drawHistogram(canvasId, samples, options) {
         const x = plot.left + i * barW;
         const bh = count * scaleY;
         const y = height - plot.bottom - bh;
-        const gradient = ctx.createLinearGradient(0, y, 0, height - plot.bottom);
-        gradient.addColorStop(0, gradientTop);
-        gradient.addColorStop(1, gradientBottom);
-        ctx.fillStyle = gradient;
-        ctx.fillRect(x + 1, y, Math.max(1, barW - 2), bh);
+        drawBar(ctx, x + 1, y, Math.max(1, barW - 2), bh);
     });
 
     const labelStep = numBins <= 12 ? 1 : Math.ceil(numBins / 12);
-    ctx.fillStyle = '#333';
-    ctx.font = '10px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = LABEL_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     bins.forEach((_, i) => {
@@ -205,25 +263,19 @@ export function drawHistogram(canvasId, samples, options) {
         }
     });
 
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(plot.left, plot.top);
-    ctx.lineTo(plot.left, height - plot.bottom);
-    ctx.lineTo(width - plot.right, height - plot.bottom);
-    ctx.stroke();
+    drawBaseline(ctx, plot, width, height);
 
     ctx.save();
     ctx.translate(16, height / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = TITLE_FONT;
     ctx.textAlign = 'center';
     ctx.fillText(yLabel, 0, 0);
     ctx.restore();
 
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = TITLE_FONT;
     ctx.textAlign = 'center';
     ctx.fillText(xLabel, width / 2, height - 14);
 
@@ -231,8 +283,8 @@ export function drawHistogram(canvasId, samples, options) {
         const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
         const sorted = [...samples].sort((a, b) => a - b);
         const median = sorted[Math.floor(sorted.length / 2)];
-        ctx.fillStyle = '#667eea';
-        ctx.font = '10px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
         ctx.fillText(`n=${samples.length}  mean: ${statFormatter(mean)}  median: ${statFormatter(median)}`, width - plot.right, plot.top - 20);
@@ -245,23 +297,13 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
     if (!canvas || scenarios.length === 0) {
         return;
     }
-    const ctx = canvas.getContext('2d');
-
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const width = Math.max(280, rect.width - 32);
-    const height = 280;
-    const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const height = 300;
+    const { ctx, width } = prepareCanvas(canvas, height);
 
     const plot = { top: 40, right: 20, bottom: 52, left: 58 };
-
-    ctx.fillStyle = '#f9f9f9';
-    ctx.fillRect(0, 0, width, height);
+    if (seriesDefs.length > 1) {
+        plot.top = drawLegend(ctx, seriesDefs, plot.left, width - plot.right) + 24;
+    }
 
     const allValues = [];
     seriesDefs.forEach(def => {
@@ -274,8 +316,8 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
     });
 
     if (allValues.length === 0) {
-        ctx.fillStyle = '#666';
-        ctx.font = '13px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('No data for these assumptions', width / 2, height / 2);
@@ -301,7 +343,7 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
 
     // Gridlines and y-axis labels
     const yTicks = 5;
-    ctx.strokeStyle = '#e0e0e0';
+    ctx.strokeStyle = CHART_COLORS.grid;
     ctx.lineWidth = 1;
     for (let i = 0; i <= yTicks; i++) {
         const v = yLow + (yHigh - yLow) * (i / yTicks);
@@ -310,8 +352,8 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
         ctx.moveTo(plot.left, y);
         ctx.lineTo(width - plot.right, y);
         ctx.stroke();
-        ctx.fillStyle = '#666';
-        ctx.font = '11px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(options.yFormatter(v), plot.left - 6, y);
@@ -321,7 +363,7 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
     if (typeof options.recommendedBays === 'number' &&
         options.recommendedBays >= xMin && options.recommendedBays <= xMax) {
         const x = xPos(options.recommendedBays);
-        ctx.strokeStyle = '#059669';
+        ctx.strokeStyle = CHART_COLORS.ink;
         ctx.lineWidth = 1.5;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
@@ -329,8 +371,8 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
         ctx.lineTo(x, height - plot.bottom);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = '#059669';
-        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = CHART_COLORS.ink;
+        ctx.font = TITLE_FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillText('recommended', x, plot.top - 4);
@@ -339,7 +381,8 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
     // Series lines and point markers
     seriesDefs.forEach(def => {
         ctx.strokeStyle = def.color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
+        setDash(ctx, def.dash);
         ctx.beginPath();
         let pen = false;
         scenarios.forEach(s => {
@@ -358,6 +401,7 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
             }
         });
         ctx.stroke();
+        setDash(ctx, null);
 
         scenarios.forEach(s => {
             const v = s[def.key];
@@ -366,61 +410,34 @@ export function drawInvestmentLineChart(canvasId, scenarios, seriesDefs, options
             }
             ctx.fillStyle = def.color;
             ctx.beginPath();
-            ctx.arc(xPos(s.bays), yPos(v), 3, 0, Math.PI * 2);
+            ctx.arc(xPos(s.bays), yPos(v), 4, 0, Math.PI * 2);
             ctx.fill();
         });
     });
 
-    // Axes
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(plot.left, plot.top);
-    ctx.lineTo(plot.left, height - plot.bottom);
-    ctx.lineTo(width - plot.right, height - plot.bottom);
-    ctx.stroke();
+    drawBaseline(ctx, plot, width, height);
 
     // X-axis ticks and label
-    ctx.fillStyle = '#333';
-    ctx.font = '10px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = LABEL_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     xValues.forEach(bays => {
         ctx.fillText(String(bays), xPos(bays), height - plot.bottom + 8);
     });
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('Number of Bays', width / 2, height - 14);
+    ctx.font = TITLE_FONT;
+    ctx.fillText('Number of bays', width / 2, height - 14);
 
     // Y-axis label
     ctx.save();
     ctx.translate(16, height / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = TITLE_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(options.yLabel, 0, 0);
     ctx.restore();
-
-    // Legend (top-right, built right to left)
-    let legendX = width - plot.right;
-    for (let i = seriesDefs.length - 1; i >= 0; i--) {
-        const def = seriesDefs[i];
-        ctx.font = '10px sans-serif';
-        const labelWidth = ctx.measureText(def.label).width;
-        ctx.fillStyle = '#333';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(def.label, legendX, plot.top - 22);
-        legendX -= labelWidth + 8;
-        ctx.strokeStyle = def.color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(legendX - 14, plot.top - 22);
-        ctx.lineTo(legendX, plot.top - 22);
-        ctx.stroke();
-        legendX -= 14 + 14;
-    }
 }
 
 // Multi-series line chart for 10-year scenario forecasts (x = year)
@@ -429,23 +446,15 @@ export function drawScenarioLineChart(canvasId, scenarioGroups, valueKey, option
     if (!canvas || scenarioGroups.length === 0) {
         return;
     }
-    const ctx = canvas.getContext('2d');
-
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const width = Math.max(280, rect.width - 32);
-    const height = 280;
-    const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const height = 300;
+    const { ctx, width } = prepareCanvas(canvas, height);
 
     const plot = { top: 36, right: 20, bottom: 40, left: 50 };
-
-    ctx.fillStyle = '#f9f9f9';
-    ctx.fillRect(0, 0, width, height);
+    const legendEntries = scenarioGroups.map(group => ({
+        ...group,
+        label: group.name.replace(/ \(.*\)$/, '')
+    }));
+    plot.top = drawLegend(ctx, legendEntries, plot.left, width - plot.right) + 12;
 
     const allValues = [];
     const allYears = [];
@@ -457,8 +466,8 @@ export function drawScenarioLineChart(canvasId, scenarioGroups, valueKey, option
     });
 
     if (allValues.length === 0) {
-        ctx.fillStyle = '#666';
-        ctx.font = '13px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('No forecast data', width / 2, height / 2);
@@ -479,7 +488,7 @@ export function drawScenarioLineChart(canvasId, scenarioGroups, valueKey, option
 
     // Gridlines and y-axis labels
     const yTicks = 5;
-    ctx.strokeStyle = '#e0e0e0';
+    ctx.strokeStyle = CHART_COLORS.grid;
     ctx.lineWidth = 1;
     for (let i = 0; i <= yTicks; i++) {
         const v = yLow + (yHigh - yLow) * (i / yTicks);
@@ -488,16 +497,16 @@ export function drawScenarioLineChart(canvasId, scenarioGroups, valueKey, option
         ctx.moveTo(plot.left, y);
         ctx.lineTo(width - plot.right, y);
         ctx.stroke();
-        ctx.fillStyle = '#666';
-        ctx.font = '11px sans-serif';
+        ctx.fillStyle = CHART_COLORS.muted;
+        ctx.font = LABEL_FONT;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(options.yFormatter(v), plot.left - 6, y);
     }
 
     // X-axis year labels
-    ctx.fillStyle = '#666';
-    ctx.font = '10px sans-serif';
+    ctx.fillStyle = CHART_COLORS.muted;
+    ctx.font = LABEL_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     for (let year = xMin; year <= xMax; year++) {
@@ -507,7 +516,8 @@ export function drawScenarioLineChart(canvasId, scenarioGroups, valueKey, option
     // Series lines and point markers
     scenarioGroups.forEach(group => {
         ctx.strokeStyle = group.color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
+        setDash(ctx, group.dash);
         ctx.beginPath();
         group.points.forEach((point, idx) => {
             const x = xPos(point.year);
@@ -519,26 +529,13 @@ export function drawScenarioLineChart(canvasId, scenarioGroups, valueKey, option
             }
         });
         ctx.stroke();
+        setDash(ctx, null);
 
         ctx.fillStyle = group.color;
         group.points.forEach(point => {
             ctx.beginPath();
-            ctx.arc(xPos(point.year), yPos(point[valueKey]), 3, 0, Math.PI * 2);
+            ctx.arc(xPos(point.year), yPos(point[valueKey]), 4, 0, Math.PI * 2);
             ctx.fill();
         });
-    });
-
-    // Legend
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    let legendX = plot.left;
-    const legendY = 16;
-    scenarioGroups.forEach(group => {
-        ctx.fillStyle = group.color;
-        ctx.fillRect(legendX, legendY - 5, 10, 10);
-        ctx.fillStyle = '#333';
-        ctx.fillText(group.name.replace(/ \(.*\)$/, ''), legendX + 14, legendY);
-        legendX += ctx.measureText(group.name).width + 30;
     });
 }

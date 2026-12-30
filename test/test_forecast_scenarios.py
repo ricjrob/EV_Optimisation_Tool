@@ -5,10 +5,14 @@ from src.bay_calculator import BayCalculator
 from src.day_profile import DayProfile
 from src.forecast_scenarios import (
     SCENARIOS,
+    SimModel,
     build_scenarios,
     build_year_curve_overrides,
+    run_investment_scenarios,
     weekly_recommendation,
 )
+from src.investment_calculator import InvestmentCalculator
+from src.investment_result import InvestmentScenario
 
 
 def _scenario_configs() -> dict[str, dict[str, float | int | str]]:
@@ -136,3 +140,58 @@ class ForecastScenarioConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WeightedInvestmentTests(unittest.TestCase):
+    def test_weighted_profiles_blend_operations(self):
+        quiet = DayProfile([1 / 24] * 24, 10)
+        busy = DayProfile([1 / 24] * 24, 30)
+
+        def fake_simulate(self, profile, bay_counts, simulation_runs=25):
+            # Busy days lose more sessions and use more energy per session.
+            is_busy = profile.get_total_sessions_per_day() >= 30
+            return [
+                InvestmentScenario(
+                    bays=bays,
+                    capex=0.0,
+                    lost_sessions_per_day=4.0 if is_busy else 0.0,
+                    served_sessions_per_day=20.0 if is_busy else 10.0,
+                    avg_energy_per_session_kwh=40.0 if is_busy else 30.0,
+                    annual_gross_margin=0.0,
+                    annual_opex=0.0,
+                    annual_net_cashflow=0.0,
+                    simple_payback_years=None,
+                    irr_pct=None,
+                    discounted_payback_years=None,
+                    npv=0.0,
+                )
+                for bays in bay_counts
+            ]
+
+        calculator = BayCalculator(seed=1)
+        investment = InvestmentCalculator(
+            cost_per_bay=1000.0, gross_margin_per_kwh=0.1, rng=calculator.rng
+        )
+        # No growth so every forecast year sees the same profiles
+        flat = {
+            key: {**value, "growth_phase_one_rate_pct": 0.0}
+            for key, value in _scenario_configs().items()
+        }
+        for value in flat.values():
+            value["growth_phase_two_rate_pct"] = 0.0
+        scenarios = {"steady_mandate": build_scenarios(flat)["steady_mandate"]}
+        with patch.object(InvestmentCalculator, "simulate_scenarios", fake_simulate):
+            groups = run_investment_scenarios(
+                SimModel(quiet, calculator, bay_count=2, simulation_runs=1),
+                investment,
+                [2],
+                scenarios,
+                weighted_profiles=[(quiet, 5 / 7), (busy, 2 / 7)],
+            )
+
+        result = groups[0]["scenarios"][0]
+        self.assertAlmostEqual(result["lost_sessions_per_day"], 4.0 * 2 / 7)
+        served = 10.0 * 5 / 7 + 20.0 * 2 / 7
+        self.assertAlmostEqual(result["served_sessions_per_day"], served)
+        energy = (10.0 * 5 / 7 * 30.0 + 20.0 * 2 / 7 * 40.0) / served
+        self.assertAlmostEqual(result["avg_energy_per_session_kwh"], energy)

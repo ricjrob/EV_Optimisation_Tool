@@ -13,7 +13,7 @@ import { state, siteConfiguration, timers } from './state.js';
 import { postJson } from './api.js';
 import { buildSelectedDayProfile } from './distribution.js';
 import { getForecastScenarioConfigsForApi } from './scenario-config.js';
-import { drawInvestmentLineChart } from './charts.js';
+import { CHART_COLORS, drawInvestmentLineChart } from './charts.js';
 import { FinancialAnalysisService } from './planning-services.js';
 
 function showInvestmentError(message) {
@@ -54,43 +54,78 @@ function handleFinancialAssumptionChange() {
 
 export async function handleInvestmentAnalysis() {
     clearInvestmentError();
-
-    if (!state.lastProfileConfig || !state.resultSet) {
-        showInvestmentError('Run Calculate first to generate a demand profile.');
-        return;
+    try {
+        runInvestmentBtn.disabled = true;
+        runInvestmentBtn.textContent = 'Analysing...';
+        await requestInvestmentAnalysis();
+    } catch (error) {
+        showInvestmentError('Investment analysis error: ' + error.message);
+    } finally {
+        runInvestmentBtn.disabled = false;
+        runInvestmentBtn.textContent = 'Run investment analysis';
     }
+}
 
+// The financial assumptions from the inputs; throws if any is invalid.
+function readFinancialInputs() {
     const costPerBay = Number(invCostPerBayInput.value);
     if (!isFinite(costPerBay) || costPerBay <= 0) {
-        showInvestmentError('Cost per bay must be a positive number');
-        return;
+        throw new Error('Cost per bay must be a positive number');
     }
     const marginKwh = Number(invMarginKwhInput.value);
     if (!isFinite(marginKwh) || marginKwh < 0) {
-        showInvestmentError('Gross margin per kWh must be zero or positive');
-        return;
+        throw new Error('Gross margin per kWh must be zero or positive');
     }
     const discountRate = Number(invDiscountRateInput.value);
     if (!isFinite(discountRate) || discountRate < 0 || discountRate > 50) {
-        showInvestmentError('Discount rate must be between 0 and 50%');
-        return;
+        throw new Error('Discount rate must be between 0 and 50%');
     }
     const opexBay = Number(invOpexBayInput.value);
     if (!isFinite(opexBay) || opexBay < 0) {
-        showInvestmentError('Opex per bay must be zero or positive');
-        return;
+        throw new Error('Opex per bay must be zero or positive');
     }
+    return {
+        cost_per_bay: costPerBay,
+        gross_margin_per_kwh: marginKwh,
+        discount_rate_pct: discountRate,
+        opex_per_bay: opexBay
+    };
+}
+
+// Builds an /api/investment request. The whole week is analysed (weekdays and
+// weekends weighted by how often they occur), so annual figures reflect both.
+export function buildInvestmentRequest({ profile, bayMin, bayMax, bayStep, scenarioIds = null }) {
     const scenarioConfigs = getForecastScenarioConfigsForApi();
     if (!scenarioConfigs) {
-        showInvestmentError('Enter valid values for every 10-year scenario assumption.');
-        return;
+        throw new Error('Enter valid values for every 10-year scenario assumption.');
+    }
+    return {
+        profile,
+        investment: {
+            ...readFinancialInputs(),
+            horizon_years: 10,
+            bay_min: bayMin,
+            bay_max: bayMax,
+            bay_step: bayStep,
+            whole_week: true
+        },
+        scenario_configs: scenarioConfigs,
+        ...(scenarioIds ? { scenario_ids: scenarioIds } : {})
+    };
+}
+
+// Runs the financial analysis for the current design; throws on failure.
+// scenarioIds limits the forecast scenarios evaluated (faster; the result is
+// marked partial so the detailed view can complete it later).
+export async function requestInvestmentAnalysis({ scenarioIds = null } = {}) {
+    if (!state.lastProfileConfig || !state.resultSet) {
+        throw new Error('Run Calculate first to generate a demand profile.');
     }
 
     const recommendedBays = siteConfiguration.value.recommendedBays;
     const installedBays = siteConfiguration.value.installedBays;
     if (!recommendedBays || !installedBays) {
-        showInvestmentError('Complete demand and hardware planning before financial evaluation.');
-        return;
+        throw new Error('Complete demand and hardware planning before financial evaluation.');
     }
     // Candidate bay counts are whole chargers: multiples of bays per charger,
     // spanning the recommendation, the installed design and the Year 10 need
@@ -102,43 +137,24 @@ export async function handleInvestmentAnalysis() {
     const maxChargers = Math.max(
         recommendedChargers + 1, installedChargers, Math.ceil(year10Bays / baysPerCharger)
     );
-    const bayMin = minChargers * baysPerCharger;
-    const bayMax = maxChargers * baysPerCharger;
 
-    // Analyse the day chosen in the results day picker, using the last profile
-    const requestData = {
+    const requestData = buildInvestmentRequest({
         profile: buildSelectedDayProfile(),
-        investment: {
-            cost_per_bay: costPerBay,
-            gross_margin_per_kwh: marginKwh,
-            discount_rate_pct: discountRate,
-            opex_per_bay: opexBay,
-            horizon_years: 10,
-            bay_min: bayMin,
-            bay_max: bayMax,
-            bay_step: baysPerCharger
-        },
-        scenario_configs: scenarioConfigs
-    };
+        bayMin: minChargers * baysPerCharger,
+        bayMax: maxChargers * baysPerCharger,
+        bayStep: baysPerCharger,
+        scenarioIds
+    });
 
-    try {
-        runInvestmentBtn.disabled = true;
-        runInvestmentBtn.textContent = 'Analysing...';
-
-        state.investmentResult = await postJson('/api/investment', requestData, 'Investment analysis failed');
-        const selectedFinancialScenario = FinancialAnalysisService.getSelectedScenario(
-            state.investmentResult,
-            siteConfiguration.value.selectedForecastScenario,
-            siteConfiguration.value.installedBays
-        );
-        siteConfiguration.update({ financialScenario: selectedFinancialScenario });
-        renderInvestmentResult();
-    } catch (error) {
-        showInvestmentError('Investment analysis error: ' + error.message);
-    } finally {
-        runInvestmentBtn.disabled = false;
-        runInvestmentBtn.textContent = 'Run Investment Analysis';
-    }
+    state.investmentResult = await postJson('/api/investment', requestData, 'Investment analysis failed');
+    state.investmentResultPartial = Boolean(scenarioIds);
+    const selectedFinancialScenario = FinancialAnalysisService.getSelectedScenario(
+        state.investmentResult,
+        siteConfiguration.value.selectedForecastScenario,
+        siteConfiguration.value.installedBays
+    );
+    siteConfiguration.update({ financialScenario: selectedFinancialScenario });
+    renderInvestmentResult();
 }
 
 export function renderInvestmentResult() {
@@ -153,8 +169,11 @@ export function renderInvestmentResult() {
     const recommendedBays = siteConfiguration.value.recommendedBays === null
         ? null
         : Math.ceil(siteConfiguration.value.recommendedBays / baysPerCharger) * baysPerCharger;
+    const analysed = result.day === 'Week'
+        ? `Whole week analysed (weekdays and weekends weighted by how often they occur) · average ${result.total_sessions} sessions/day · `
+        : `Day analysed: ${result.day} · ${result.total_sessions} sessions/day · `;
     investmentSummary.textContent =
-        `Day analysed: ${result.day} · ${result.total_sessions} sessions/day · ` +
+        analysed +
         `Each scenario applies its own 10-year demand and charging forecast to the investment cash flows. ` +
         `Bay options are whole chargers (multiples of ${baysPerCharger} bays per charger). Annual margin and net cash flow are Year 1 values; return metrics use all ${horizon} forecast years.` +
         (recommendedBays !== null ? ` The current model recommendation is ${recommendedBays} bays (highlighted).` : '');
@@ -172,7 +191,7 @@ export function renderInvestmentResult() {
 function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
     const scenarios = group.scenarios || [];
     const section = document.createElement('section');
-    section.className = 'investment-scenario-group';
+    section.className = 'app-card investment-scenario-group';
 
     const heading = document.createElement('h3');
     heading.textContent = group.scenario_name;
@@ -185,22 +204,22 @@ function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
     section.appendChild(description);
 
     const tableSection = document.createElement('div');
-    tableSection.className = 'results-table';
+    tableSection.className = 'scenario-table';
     tableSection.innerHTML = `
-        <h4>Bay Count Scenarios</h4>
+        <h4>Bay count scenarios</h4>
         <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
                         <th>Bays</th>
                         <th>Capex</th>
-                        <th>Served Sessions / Day</th>
-                        <th>Lost Sessions / Day</th>
-                        <th>Year 1 Annual Margin</th>
-                        <th>Year 1 Net Cash Flow</th>
-                        <th>Simple Payback</th>
+                        <th>Served sessions / day</th>
+                        <th>Lost sessions / day</th>
+                        <th>Year 1 annual margin</th>
+                        <th>Year 1 net cash flow</th>
+                        <th>Simple payback</th>
                         <th>IRR (10 yr)</th>
-                        <th>Discounted Payback</th>
+                        <th>Discounted payback</th>
                         <th>NPV (10 yr)</th>
                     </tr>
                 </thead>
@@ -264,12 +283,12 @@ function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
     const irrCanvasId = `irr-chart-canvas-${index}`;
     const paybackCanvasId = `payback-chart-canvas-${index}`;
     charts.innerHTML = `
-        <div class="dist-chart-section results-chart">
-            <h4>IRR vs Number of Bays</h4>
+        <div class="scenario-chart">
+            <h4>IRR by number of bays</h4>
             <canvas id="${irrCanvasId}"></canvas>
         </div>
-        <div class="dist-chart-section results-chart">
-            <h4>Payback Period vs Number of Bays</h4>
+        <div class="scenario-chart">
+            <h4>Payback period by number of bays</h4>
             <canvas id="${paybackCanvasId}"></canvas>
         </div>
     `;
@@ -277,12 +296,12 @@ function createInvestmentScenarioGroup(group, index, horizon, recommendedBays) {
 
     requestAnimationFrame(() => {
         drawInvestmentLineChart(irrCanvasId, scenarios, [
-            { key: 'irr_pct', label: 'IRR (%)', color: '#667eea' }
+            { key: 'irr_pct', label: 'IRR (%)', color: CHART_COLORS.accent }
         ], { yLabel: 'IRR (%)', yFormatter: v => `${v.toFixed(0)}%`, recommendedBays });
 
         drawInvestmentLineChart(paybackCanvasId, scenarios, [
-            { key: 'discounted_payback_years', label: 'Discounted payback', color: '#667eea' },
-            { key: 'simple_payback_years', label: 'Simple payback', color: '#f59e0b' }
+            { key: 'discounted_payback_years', label: 'Discounted payback', color: CHART_COLORS.accent },
+            { key: 'simple_payback_years', label: 'Simple payback', color: CHART_COLORS.secondary, dash: '7 5' }
         ], { yLabel: 'Years', yFormatter: v => v.toFixed(0), recommendedBays });
     });
 
@@ -313,19 +332,19 @@ function renderYearlyBreakdown(container, scenario, scenarioName) {
     `).join('');
 
     container.innerHTML = `
-        <h4>Year-by-Year Breakdown: ${escapeHtml(scenario.bays)} Bays (${escapeHtml(scenarioName)})</h4>
+        <h4>Year-by-year breakdown: ${escapeHtml(scenario.bays)} bays (${escapeHtml(scenarioName)})</h4>
         <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
                         <th>Year</th>
-                        <th>Served Sessions</th>
-                        <th>Lost Sessions</th>
-                        <th>Gross Margin</th>
-                        <th>Opex / Capex</th>
-                        <th>Gross Cash Flow</th>
-                        <th>Discounted Cash Flow</th>
-                        <th>Cumulative Discounted</th>
+                        <th>Served sessions</th>
+                        <th>Lost sessions</th>
+                        <th>Gross margin</th>
+                        <th>Opex / capex</th>
+                        <th>Gross cash flow</th>
+                        <th>Discounted cash flow</th>
+                        <th>Cumulative discounted</th>
                     </tr>
                 </thead>
                 <tbody>${body}</tbody>

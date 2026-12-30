@@ -294,20 +294,32 @@ def run_investment_scenarios(
     investment_calculator: InvestmentCalculator,
     bay_counts: list[int],
     scenarios: dict[str, Scenario] | None = None,
+    weighted_profiles: list[tuple[DayProfile, float]] | None = None,
 ) -> list[dict]:
     """Evaluate each candidate bay count against every ten-year forecast.
 
     Capex is incurred upfront. Revenue and opex are then evaluated from the
     simulated operating results for each individual forecast year.
+
+    `weighted_profiles` blends several day profiles (e.g. weekday and weekend)
+    into one average day: lost and served sessions are weight-averaged and
+    energy per session is averaged over served sessions. Weights should sum
+    to 1. Defaults to the single `sim_model.base_profile`.
     """
+    profiles = weighted_profiles or [(sim_model.base_profile, 1.0)]
+    # Every scenario starts from the same random state, so a scenario's
+    # results do not depend on which other scenarios are evaluated with it
+    # (and scenarios are compared on common random numbers).
+    rng = sim_model.calculator.rng
+    start_state = rng.getstate()
     scenario_groups: list[dict] = []
     for scenario in (scenarios or SCENARIOS).values():
+        rng.setstate(start_state)
         annual_operations: dict[int, list[tuple[float, float, float]]] = {
             bays: [] for bays in bay_counts
         }
 
         for year in range(1, HORIZON_YEARS + 1):
-            year_profile = build_year_profile(sim_model.base_profile, scenario, year)
             year_curve = build_year_curve_overrides(
                 sim_model.calculator, scenario, year
             )
@@ -320,17 +332,24 @@ def run_investment_scenarios(
                 curve_preset=year_curve,
                 rng=sim_model.calculator.rng,
             )
-            yearly_results = year_calculator.simulate_scenarios(
-                year_profile, bay_counts, sim_model.simulation_runs
-            )
-            for result in yearly_results:
-                annual_operations[result.bays].append(
-                    (
-                        result.lost_sessions_per_day,
-                        result.served_sessions_per_day,
-                        result.avg_energy_per_session_kwh,
+            # bays -> [weighted lost, weighted served, weighted served energy]
+            blended = {bays: [0.0, 0.0, 0.0] for bays in bay_counts}
+            for profile, weight in profiles:
+                year_profile = build_year_profile(profile, scenario, year)
+                for result in year_calculator.simulate_scenarios(
+                    year_profile, bay_counts, sim_model.simulation_runs
+                ):
+                    totals = blended[result.bays]
+                    totals[0] += weight * result.lost_sessions_per_day
+                    totals[1] += weight * result.served_sessions_per_day
+                    totals[2] += (
+                        weight
+                        * result.served_sessions_per_day
+                        * result.avg_energy_per_session_kwh
                     )
-                )
+            for bays, (lost, served, served_energy) in blended.items():
+                energy = served_energy / served if served > 0 else 0.0
+                annual_operations[bays].append((lost, served, energy))
 
         scenario_groups.append(
             {

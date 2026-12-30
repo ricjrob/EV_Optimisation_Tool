@@ -312,6 +312,25 @@ function normalizeDistribution() {
     showSuccess('Distribution normalized to 100%');
 }
 
+// Fills the week from one arrival pattern: weekdays and weekends scaled to their
+// own daily session totals. The busiest day becomes the active day.
+export function setWeekProfile(preset, weekdaySessions, weekendSessions) {
+    const shape = PRESETS[preset];
+    const shapeTotal = shape.reduce((a, b) => a + b, 0);
+    const scaled = total => shape.map(v => (v / shapeTotal) * total);
+
+    state.mode = 'sessions';
+    state.linked = weekdaySessions === weekendSessions;
+    state.ghostDay = null;
+    DAYS.forEach(day => {
+        const isWeekend = day === 'Sat' || day === 'Sun';
+        state.dayValues[day] = scaled(isWeekend ? weekendSessions : weekdaySessions);
+    });
+    state.activeDay = weekendSessions > weekdaySessions ? 'Sat' : 'Mon';
+    state.totalSessions = Math.max(weekdaySessions, weekendSessions);
+    renderDistributionEditor();
+}
+
 export function exportHourlyEditorPayload() {
     const days = {};
     DAYS.forEach(day => {

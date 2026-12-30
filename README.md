@@ -27,12 +27,21 @@ It is intended as a transparent baseline that can be extended with richer foreca
 
 ## Current Capabilities
 
+- Plain-English site appraisal for non-technical users: three questions (site
+  type, weekday and weekend sessions, optional budget) lead to a recommendation
+  with a Strong / Marginal / Not viable verdict, upfront cost, payback, 10-year
+  value, a demand what-if (±20%), Lean / Balanced / Future-proof options and a
+  10-year outlook; the full model stays available under "Detailed workings"
+- Saved sites: save an appraisal under a site name (kept in the browser's local
+  storage), reopen it to re-run with the same inputs, and compare two to four
+  sites side by side (verdict, cost, payback, 10-year value, value per £1
+  invested, demand what-ifs and the assumptions used)
 - FastAPI API for running bay calculations
 - Static browser UI served by the backend
 - Interactive hourly distribution editor with sessions and proportion modes
 - Day tabs (Mon-Sun), linked or customized-by-day behavior
 - Copy-day and compare-day tools
-- Presets (9-to-5, Retail, Overnight)
+- Presets (9-to-5, Retail, Roadside, Overnight)
 - Drag-to-edit bars plus numeric hour-by-hour inputs
 - Unified four-step planning workflow: Demand & Capacity, Hardware & Power,
   Financial Evaluation, and Executive Summary
@@ -58,6 +67,7 @@ Important files and folders:
 - api/routes.py: REST endpoints
 - api/services.py: request-to-profile resolution and Monte Carlo aggregation
 - api/errors.py: error handlers (all errors return JSON with a string `detail`)
+- api/auth.py: optional per-person logins for a hosted copy
 - src/api_model.py: glue layer between profile and calculator
 - src/day_profile.py: distribution validation and presets
 - src/bay_calculator.py: charge-curve physics and peak-concurrency bay sizing
@@ -68,7 +78,7 @@ Important files and folders:
 - src/investment_result.py: investment scenario result container
 - src/forecast_scenarios.py: ten-year growth scenarios
 - static/index.html: frontend structure
-- static/js/: frontend ES modules (`main.js` is the entry point; one module per tab plus state, API client, charts and escaping helpers)
+- static/js/: frontend ES modules (`main.js` is the entry point; `appraisal.js` and `recommendation.js` for the site appraisal screens, `saved-sites.js` for saving and comparing sites, `views.js` for screen switching, `detailed.js` plus one module per tab for the detailed workings, and state, API client, charts and escaping helpers)
 - static/style.css: frontend styling
 - test/: unit and API tests (`pytest`)
 - WEB_FRONTEND_README.md: frontend and API contract details
@@ -99,6 +109,28 @@ uvicorn app:app --reload
 3. Open in browser
 
 http://localhost:8000
+
+## Sharing with testers
+
+Set `TESTER_LOGINS` to give each person their own login. The browser then asks for a
+name and password before showing anything, including the API. Separate logins with
+commas or new lines; passwords need at least 12 characters and cannot contain commas:
+
+```bash
+TESTER_LOGINS="alice:<password>,bob:<password>" python app.py
+```
+
+Without `TESTER_LOGINS` the app is open, which is fine on your own computer. Only use
+logins over HTTPS (hosting services provide it), and never commit passwords.
+
+To host on [Render](https://render.com), create a Web Service from this repository:
+
+- Build command: `pip install -r requirements.txt`
+- Start command: `HOST=0.0.0.0 python app.py`
+- Environment variable: `TESTER_LOGINS` (the app refuses to start on Render without it)
+
+To add or remove someone, edit `TESTER_LOGINS` and redeploy. Appraisals are
+CPU-heavy, so use a plan with at least one full CPU.
 
 ## Development
 
@@ -174,7 +206,6 @@ For complete request and response examples, see WEB_FRONTEND_README.md.
 
 ## Next Steps
 
-- Add scenario save/compare in UI
 - Add CSV export for hourly results
 
 ## Contributing

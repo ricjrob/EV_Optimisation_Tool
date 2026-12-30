@@ -22,14 +22,8 @@ import { buildSelectedDayProfile } from './distribution.js';
 import { getForecastScenarioConfigsForApi } from './scenario-config.js';
 import { handlePowerSimulation } from './power.js';
 import { handleInvestmentAnalysis } from './investment.js';
-import { drawScenarioLineChart } from './charts.js';
+import { FORECAST_SERIES_STYLES, drawScenarioLineChart } from './charts.js';
 import { DemandPlanningService, PowerSizingService } from './planning-services.js';
-
-const FORECAST_SCENARIO_COLORS = {
-    'Government Policy Drift (downside)': '#dc2626',
-    'Steady Mandate (base case)': '#667eea',
-    'Accelerated Adoption (upside)': '#059669'
-};
 
 const FORECAST_SCENARIO_DEFINITIONS = {
     'Government Policy Drift (downside)':
@@ -108,18 +102,33 @@ export async function runAutoForecastScenarios() {
     bayRequirementsForecastLoading.classList.add('hidden');
 }
 
-export async function runForecastScenarios() {
+// Runs the forecast for the button, the background chain and timers; errors are
+// shown in the forecast panel.
+export async function runForecastScenarios(options) {
     clearForecastError();
+    try {
+        runForecastBtn.disabled = true;
+        runForecastBtn.textContent = 'Running scenarios...';
+        await requestForecastScenarios(options);
+    } catch (error) {
+        showForecastError('Forecast error: ' + error.message);
+    } finally {
+        runForecastBtn.disabled = false;
+        runForecastBtn.textContent = 'Run 10-year forecast';
+    }
+}
 
+// Runs the 10-year forecast and applies its bay recommendation; throws on failure.
+// cascade re-runs the forecast if the recommendation changed the hardware and then
+// refreshes the power and financial analyses in the background.
+export async function requestForecastScenarios({ cascade = true } = {}) {
     if (!state.lastProfileConfig || !state.resultSet) {
-        showForecastError('Run Calculate first to generate a demand profile.');
-        return;
+        throw new Error('Run Calculate first to generate a demand profile.');
     }
 
     const bayCount = Number(siteConfiguration.value.installedBays || forecastBayCountInput.value);
     if (!isFinite(bayCount) || bayCount < 1) {
-        showForecastError('Installed bay count must be a positive number');
-        return;
+        throw new Error('Installed bay count must be a positive number');
     }
 
     // Use the day selected in the results day picker as the Year 1 demand profile
@@ -135,50 +144,47 @@ export async function runForecastScenarios() {
         scenario_configs: getForecastScenarioConfigsForApi()
     };
     if (!requestData.scenario_configs) {
-        showForecastError('Enter valid values for every 10-year scenario assumption.');
+        throw new Error('Enter valid values for every 10-year scenario assumption.');
+    }
+
+    state.forecastResult = await postJson('/api/forecast-scenarios', requestData, 'Forecast scenario run failed');
+    state.forecastChargerConfig = requestData.charger_config;
+    state.recommendedBays = state.forecastResult.recommended_bays ?? null;
+    const baseMetrics = DemandPlanningService.getYearOneMetrics(
+        state.forecastResult, BASE_FORECAST_SCENARIO
+    );
+    applyRecommendedBaysDefaults();
+    if (baseMetrics) {
+        siteConfiguration.update({
+            serviceLevel: baseMetrics.service_level,
+            servedSessions: baseMetrics.total_sessions - baseMetrics.queue_length,
+            lostSessions: baseMetrics.queue_length,
+            forecastRisk: DemandPlanningService.getYearTenRisk(state.forecastResult)
+        });
+    }
+    renderForecastResult();
+    if (!cascade) {
         return;
     }
-
-    try {
-        runForecastBtn.disabled = true;
-        runForecastBtn.textContent = 'Running scenarios...';
-
-        state.forecastResult = await postJson('/api/forecast-scenarios', requestData, 'Forecast scenario run failed');
-        state.recommendedBays = state.forecastResult.recommended_bays ?? null;
-        const baseMetrics = DemandPlanningService.getYearOneMetrics(
-            state.forecastResult, BASE_FORECAST_SCENARIO
-        );
-        applyRecommendedBaysDefaults();
-        const currentHardware = siteConfiguration.value;
-        const hardwareChangedByRecommendation =
-            currentHardware.chargerCount !== requestData.charger_config.num_chargers ||
-            currentHardware.chargerPowerKw !== requestData.charger_config.max_kw_per_charger ||
-            currentHardware.baysPerCharger !== requestData.charger_config.bays_per_charger;
-        if (baseMetrics) {
-            siteConfiguration.update({
-                serviceLevel: baseMetrics.service_level,
-                servedSessions: baseMetrics.total_sessions - baseMetrics.queue_length,
-                lostSessions: baseMetrics.queue_length,
-                forecastRisk: DemandPlanningService.getYearTenRisk(state.forecastResult)
-            });
-        }
-        if (hardwareChangedByRecommendation) {
-            clearTimeout(timers.forecast);
-            timers.forecast = setTimeout(runForecastScenarios, 0);
-        }
-        renderForecastResult();
-        if (state.lastProfileConfig) {
-            clearTimeout(timers.power);
-            timers.power = setTimeout(handlePowerSimulation, 0);
-            clearTimeout(timers.financial);
-            timers.financial = setTimeout(handleInvestmentAnalysis, 0);
-        }
-    } catch (error) {
-        showForecastError('Forecast error: ' + error.message);
-    } finally {
-        runForecastBtn.disabled = false;
-        runForecastBtn.textContent = 'Run 10-Year Forecast';
+    if (forecastHardwareIsStale()) {
+        clearTimeout(timers.forecast);
+        timers.forecast = setTimeout(runForecastScenarios, 0);
     }
+    clearTimeout(timers.power);
+    timers.power = setTimeout(handlePowerSimulation, 0);
+    clearTimeout(timers.financial);
+    timers.financial = setTimeout(handleInvestmentAnalysis, 0);
+}
+
+// True when the hardware has changed since the forecast's peak site loads were simulated
+export function forecastHardwareIsStale() {
+    const used = state.forecastChargerConfig;
+    const current = siteConfiguration.value;
+    return Boolean(used) && (
+        current.chargerCount !== used.num_chargers ||
+        current.chargerPowerKw !== used.max_kw_per_charger ||
+        current.baysPerCharger !== used.bays_per_charger
+    );
 }
 
 export function renderForecastResult() {
@@ -202,11 +208,16 @@ export function renderForecastResult() {
         const first = scenarioRows[0];
         const last = scenarioRows[scenarioRows.length - 1];
         const p = document.createElement('p');
-        p.style.margin = '4px 0';
+        p.className = 'scenario-line';
+        const swatch = document.createElement('span');
+        swatch.className = 'legend-line';
+        swatch.setAttribute('aria-hidden', 'true');
+        swatch.style.borderColor = FORECAST_SERIES_STYLES[name]?.color ?? '';
+        swatch.style.borderTopStyle = FORECAST_SERIES_STYLES[name]?.dash ? 'dashed' : 'solid';
         const title = document.createElement('strong');
-        title.style.color = FORECAST_SCENARIO_COLORS[name] || '#333';
         title.textContent = name;
         p.append(
+            swatch,
             title,
             `: sessions/day ` +
             `${first.total_sessions.toFixed(0)} \u2192 ${last.total_sessions.toFixed(0)} by Year ${last.year}, ` +
@@ -222,7 +233,7 @@ export function renderForecastResult() {
     forecastTables.replaceChildren();
     Object.entries(grouped).forEach(([name, scenarioRows]) => {
         const section = document.createElement('div');
-        section.className = 'results-table';
+        section.className = 'app-card results-table';
 
         const heading = document.createElement('h3');
         heading.textContent = name;
@@ -235,12 +246,12 @@ export function renderForecastResult() {
             <thead>
                 <tr>
                     <th>Year</th>
-                    <th>Sessions / Day</th>
-                    <th>Peak Arrival Rate</th>
-                    <th>Mean Dwell (min)</th>
-                    <th>Required Bays</th>
-                    <th>Installed Bays</th>
-                    <th>Service Level</th>
+                    <th>Sessions / day</th>
+                    <th>Peak arrival rate</th>
+                    <th>Mean dwell (min)</th>
+                    <th>Required bays</th>
+                    <th>Installed bays</th>
+                    <th>Service level</th>
                     <th>Queue (lost/day)</th>
                 </tr>
             </thead>
@@ -264,7 +275,6 @@ export function renderForecastResult() {
 
         const definition = document.createElement('p');
         definition.className = 'investment-note';
-        definition.style.marginTop = '10px';
         definition.textContent = FORECAST_SCENARIO_DEFINITIONS[name] || '';
         section.appendChild(definition);
 
@@ -275,7 +285,7 @@ export function renderForecastResult() {
     forecastCharts.classList.remove('hidden');
     const scenarioGroups = Object.entries(grouped).map(([name, scenarioRows]) => ({
         name,
-        color: FORECAST_SCENARIO_COLORS[name] || '#333',
+        ...FORECAST_SERIES_STYLES[name],
         points: scenarioRows
     }));
     drawScenarioLineChart('forecast-sessions-chart-canvas', scenarioGroups, 'total_sessions', {
@@ -301,6 +311,7 @@ function renderBayRequirementsForecastPreview(scenarioGroups) {
 
 export function resetForecastView() {
     state.forecastResult = null;
+    state.forecastChargerConfig = null;
     forecastSummary.classList.add('hidden');
     forecastTables.classList.add('hidden');
     forecastCharts.classList.add('hidden');
@@ -310,5 +321,5 @@ export function resetForecastView() {
 
 export function initForecastTab() {
     runForecastBtn.addEventListener('click', handleForecastScenarios);
-    onAction('forecast:run', runForecastScenarios);
+    onAction('forecast:run', () => runForecastScenarios());
 }
